@@ -2,6 +2,7 @@ package com.example.finanzas.service.impl;
 
 import com.example.finanzas.dto.movimiento.MovimientoResponse;
 import com.example.finanzas.dto.movimiento.MovimientosPageResponse;
+import com.example.finanzas.dto.movimiento.TotalDiaResponse;
 import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
@@ -15,11 +16,19 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class MovimientoServiceImpl implements MovimientoService {
+
+    /** Campos por los que se puede ordenar: el orden llega en la URL y no debe alcanzar otras entidades. */
+    private static final Set<String> CAMPOS_ORDEN = Set.of(
+            "fechaTransaccion", "categoria.nombreCategoria", "tipoMovimiento", "importe", "descripcion", "id");
 
     private final TransaccionRepository repository;
 
@@ -34,7 +43,7 @@ public class MovimientoServiceImpl implements MovimientoService {
         String like = (q == null || q.isBlank()) ? null : "%" + q.toLowerCase() + "%";
 
         Page<TransaccionEntity> page = repository.buscar(user.getId(), tipo, cuentaId, anio, mes, like,
-                ordenarPorAliasDeCategoria(pageable));
+                ordenEstable(pageable));
         List<MovimientoResponse> contenido = page.getContent().stream()
                 .map(MovimientoResponse::from)
                 .toList();
@@ -65,8 +74,30 @@ public class MovimientoServiceImpl implements MovimientoService {
                 ingresos,
                 gastos,
                 inversiones,
-                ingresos.subtract(gastos)
+                ingresos.subtract(gastos),
+                totalesPorDia(user, tipo, cuentaId, anio, mes, like, page)
         );
+    }
+
+    /** Totales de los días de la página; solo si va ordenada por fecha. */
+    private List<TotalDiaResponse> totalesPorDia(UserEntity user, TipoMovimientoEnum tipo, Long cuentaId,
+                                                 Integer anio, Integer mes, String like,
+                                                 Page<TransaccionEntity> page) {
+        boolean porFecha = page.getSort().stream().findFirst()
+                .map(o -> "fechaTransaccion".equals(o.getProperty()))
+                .orElse(false);
+        List<LocalDate> fechas = page.getContent().stream()
+                .map(TransaccionEntity::getFechaTransaccion)
+                .filter(Objects::nonNull)
+                .sorted()
+                .toList();
+        if (!porFecha || fechas.isEmpty()) {
+            return List.of();
+        }
+        return repository.totalesPorDia(user.getId(), tipo, cuentaId, anio, mes, like,
+                        fechas.get(0), fechas.get(fechas.size() - 1)).stream()
+                .map(f -> new TotalDiaResponse((LocalDate) f[0], ((Number) f[1]).longValue(), (BigDecimal) f[2]))
+                .toList();
     }
 
     /**
@@ -74,16 +105,23 @@ public class MovimientoServiceImpl implements MovimientoService {
      * LEFT JOIN declarado en la consulta. Si se dejara la ruta implícita,
      * Hibernate generaría un INNER JOIN en el ORDER BY y las transferencias
      * (que no tienen categoría) desaparecerían del listado al ordenar por ella.
+     * <p>
+     * Añade además el id como desempate: varios movimientos comparten fecha y sin
+     * él la base de datos puede repetir uno en dos páginas y saltarse otro.
      */
-    private static Pageable ordenarPorAliasDeCategoria(Pageable pageable) {
+    private static Pageable ordenEstable(Pageable pageable) {
         if (pageable.getSort().isUnsorted()) {
             return pageable;
         }
-        List<Sort.Order> ordenes = pageable.getSort().stream()
+        if (pageable.getSort().stream().anyMatch(o -> !CAMPOS_ORDEN.contains(o.getProperty()))) {
+            throw new IllegalArgumentException("No se puede ordenar por ese campo");
+        }
+        List<Sort.Order> ordenes = new ArrayList<>(pageable.getSort().stream()
                 .map(o -> "categoria.nombreCategoria".equals(o.getProperty())
                         ? new Sort.Order(o.getDirection(), "c.nombreCategoria")
                         : o)
-                .toList();
+                .toList());
+        ordenes.add(new Sort.Order(ordenes.get(0).getDirection(), "id"));
         return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(ordenes));
     }
 

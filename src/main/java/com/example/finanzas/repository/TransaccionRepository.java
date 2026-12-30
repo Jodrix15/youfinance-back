@@ -1,6 +1,7 @@
 package com.example.finanzas.repository;
 
 import com.example.finanzas.model.TransaccionEntity;
+import com.example.finanzas.model.enums.TipoCuentaEnum;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -20,6 +21,9 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
     boolean existsByCategoriaId(Long categoriaId);
 
     boolean existsByCuentaId(Long cuentaId);
+
+    boolean existsByCategoriaIdAndTipoMovimientoAndCuentaTipo(
+            Long categoriaId, TipoMovimientoEnum tipoMovimiento, TipoCuentaEnum cuentaTipo);
 
     /** Los dos apuntes de una misma transferencia. */
     List<TransaccionEntity> findByTransferenciaId(String transferenciaId);
@@ -88,6 +92,33 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
                                   @Param("anio") Integer anio,
                                   @Param("mes") Integer mes,
                                   @Param("q") String q);
+
+    /**
+     * Por día del conjunto filtrado, entre dos fechas incluidas: número de
+     * movimientos e ingresos menos gastos (null si no hay ni unos ni otros).
+     */
+    @Query("select t.fechaTransaccion, count(t), " +
+            "sum(case when t.tipoMovimiento in (" +
+            "com.example.finanzas.model.enums.TipoMovimientoEnum.INGRESO, " +
+            "com.example.finanzas.model.enums.TipoMovimientoEnum.GASTO) then t.importe else null end) " +
+            "from TransaccionEntity t left join t.categoria c " +
+            "where t.user.id = :userId " +
+            "and t.fechaTransaccion between :desde and :hasta " +
+            "and (:tipo is null or t.tipoMovimiento = :tipo) " +
+            "and (:cuentaId is null or t.cuenta.id = :cuentaId) " +
+            "and (:anio is null or year(t.fechaTransaccion) = :anio) " +
+            "and (:mes is null or month(t.fechaTransaccion) = :mes) " +
+            "and (:q is null or lower(t.descripcion) like :q " +
+            "or lower(c.nombreCategoria) like :q) " +
+            "group by t.fechaTransaccion")
+    List<Object[]> totalesPorDia(@Param("userId") UUID userId,
+                                 @Param("tipo") TipoMovimientoEnum tipo,
+                                 @Param("cuentaId") Long cuentaId,
+                                 @Param("anio") Integer anio,
+                                 @Param("mes") Integer mes,
+                                 @Param("q") String q,
+                                 @Param("desde") LocalDate desde,
+                                 @Param("hasta") LocalDate hasta);
 
     /**
      * Totales por mes y tipo de un año (flujo de caja del dashboard).

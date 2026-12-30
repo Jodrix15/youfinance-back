@@ -2,6 +2,7 @@ package com.example.finanzas.dto.Deuda;
 
 import com.example.finanzas.model.DeudaEntity;
 import com.example.finanzas.model.enums.FrecuenciaEnum;
+import com.example.finanzas.model.enums.TipoDeudaEnum;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -18,7 +19,8 @@ public record DeudaDTOResponse(
     FrecuenciaEnum frecuencia,
     BigDecimal interes,
     LocalDate fechaInicio,
-    LocalDate fechaVencimiento
+    LocalDate fechaVencimiento,
+    TipoDeudaEnum tipo
 ) {
     public static DeudaDTOResponse from(DeudaEntity deuda) {
         return new DeudaDTOResponse(
@@ -33,7 +35,8 @@ public record DeudaDTOResponse(
                 deuda.getFrecuencia(),
                 deuda.getInteres(),
                 deuda.getFechaInicio(),
-                deuda.getFechaVencimiento()
+                deuda.getFechaVencimiento(),
+                deuda.getTipo()
         );
     }
 }

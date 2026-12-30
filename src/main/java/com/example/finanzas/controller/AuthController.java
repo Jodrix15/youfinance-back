@@ -1,6 +1,7 @@
 package com.example.finanzas.controller;
 
 import com.example.finanzas.config.AuthCookies;
+import com.example.finanzas.config.LoginFailureLimiter;
 import com.example.finanzas.dto.auth.LoginRequest;
 import com.example.finanzas.dto.auth.LoginResponse;
 import com.example.finanzas.dto.auth.RegisterRequest;
@@ -27,20 +28,27 @@ public class AuthController {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final AuthCookies authCookies;
+    private final LoginFailureLimiter loginFailureLimiter;
 
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request,
                                                HttpServletResponse response) {
+        if (loginFailureLimiter.bloqueado(request.getUsername())) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Demasiados intentos fallidos con este usuario. Espera unos minutos e inténtalo de nuevo.");
+        }
         try {
             authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword())
             );
         } catch (AuthenticationException ex) {
+            loginFailureLimiter.registrarFallo(request.getUsername());
             // Usuario inexistente o contraseña incorrecta: 401 con mensaje claro
             // (si no, la AuthenticationException acaba en un 403 "Forbidden" genérico).
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario o contraseña incorrectos");
         }
         UserEntity user = (UserEntity) userService.loadUserByUsername(request.getUsername());
+        loginFailureLimiter.registrarExito(user.getId());
         // El JWT viaja en una cookie httpOnly, no en el cuerpo: así el JS no puede leerlo.
         authCookies.write(response, jwtService.generateToken(user));
         return ResponseEntity.ok(LoginResponse.builder()

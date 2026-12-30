@@ -2,16 +2,23 @@ package com.example.finanzas.service.impl.securityImpl;
 import com.example.finanzas.service.security.UserService;
 import com.example.finanzas.service.security.JwtService;
 
+import com.example.finanzas.config.InvitacionRegistro;
+import com.example.finanzas.config.LoginFailureLimiter;
+import com.example.finanzas.config.PoliticaContrasena;
 import com.example.finanzas.dto.auth.LoginResponse;
 import com.example.finanzas.dto.auth.RegisterRequest;
 import com.example.finanzas.dto.user.ChangePasswordRequest;
 import com.example.finanzas.dto.user.UpdatePreferencesRequest;
 import com.example.finanzas.dto.user.UpdateProfileRequest;
 import com.example.finanzas.dto.user.UserProfileResponse;
+import com.example.finanzas.dto.user.UsuarioResponse;
 import com.example.finanzas.model.enums.RoleEnum;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.repository.UserRepository;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -19,14 +26,27 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import org.springframework.util.StringUtils;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.security.SecureRandom;
+import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
 
+    /** Sin caracteres que se confundan al dictarlos o copiarlos a mano (0/o, 1/l/i). */
+    private static final String LETRAS_CLARAS = "abcdefghjkmnpqrstuvwxyz23456789";
+    private static final SecureRandom AZAR = new SecureRandom();
+    /** De sobra para la disposición de todos los widgets. */
+    private static final int MAX_CONFIG_DASHBOARD = 100_000;
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final InvitacionRegistro invitacionRegistro;
+    private final LoginFailureLimiter loginFailureLimiter;
 
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
@@ -35,6 +55,9 @@ public class UserServiceImpl implements UserService {
     }
 
     public LoginResponse register(RegisterRequest request) {
+        // Lo primero: sin invitación válida no se dice ni si el usuario existe.
+        invitacionRegistro.exigirValida(request.getInvitationCode());
+        PoliticaContrasena.exigirValida(request.getPassword(), request.getUsername());
         if (userRepository.existsByUsername(request.getUsername())) {
             throw new IllegalArgumentException("El nombre de usuario ya existe");
         }
@@ -88,16 +111,66 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    public void changePassword(String username, ChangePasswordRequest request) {
+    public String changePassword(String username, ChangePasswordRequest request) {
         UserEntity user = findUser(username);
-        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
-            throw new IllegalArgumentException("La contraseña actual no es correcta");
-        }
+        exigirContrasena(user, request.getCurrentPassword(), "La contraseña actual no es correcta");
         if (passwordEncoder.matches(request.getNewPassword(), user.getPassword())) {
             throw new IllegalArgumentException("La nueva contraseña debe ser distinta de la actual");
         }
+        PoliticaContrasena.exigirValida(request.getNewPassword(), username);
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
+        loginFailureLimiter.registrarExito(user.getId());
+        return jwtService.generateToken(user);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UsuarioResponse> listarUsuarios() {
+        return userRepository.findAll(Sort.by("username")).stream().map(UsuarioResponse::from).toList();
+    }
+
+    @Override
+    @Transactional
+    public String ponerContrasenaTemporal(UUID id, String admin, String contrasenaAdmin) {
+        UserEntity quienPide = findUser(admin);
+        exigirContrasena(quienPide, contrasenaAdmin, "Tu contraseña no es correcta");
+        if (quienPide.getId().equals(id)) {
+            throw new IllegalArgumentException("Para cambiar tu propia contraseña usa Ajustes > Seguridad");
+        }
+        UserEntity user = userRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Usuario no encontrado"));
+        String temporal = contrasenaAleatoria();
+        user.setPassword(passwordEncoder.encode(temporal));
+        userRepository.save(user);
+        // Si se había bloqueado de tanto probar, que pueda entrar ya.
+        loginFailureLimiter.registrarExito(id);
+        return temporal;
+    }
+
+    /** Tres grupos de cuatro, como "k7mw-p3xe-9rtb": fácil de dictar e imposible de adivinar. */
+    private static String contrasenaAleatoria() {
+        StringBuilder sb = new StringBuilder(14);
+        for (int i = 0; i < 12; i++) {
+            if (i > 0 && i % 4 == 0) {
+                sb.append('-');
+            }
+            sb.append(LETRAS_CLARAS.charAt(AZAR.nextInt(LETRAS_CLARAS.length())));
+        }
+        return sb.toString();
+    }
+
+    // Cuenta junto con los fallos del login: quien encuentre una sesión abierta
+    // tampoco puede probar contraseñas aquí sin límite.
+    private void exigirContrasena(UserEntity user, String contrasena, String error) {
+        if (loginFailureLimiter.bloqueado(user.getUsername())) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Demasiados intentos fallidos. Espera unos minutos e inténtalo de nuevo.");
+        }
+        if (!passwordEncoder.matches(contrasena, user.getPassword())) {
+            loginFailureLimiter.registrarFallo(user.getUsername());
+            throw new IllegalArgumentException(error);
+        }
     }
 
     @Override
@@ -133,6 +206,9 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public String updateDashboardConfig(String username, String config) {
+        if (config != null && config.length() > MAX_CONFIG_DASHBOARD) {
+            throw new IllegalArgumentException("La configuración del dashboard es demasiado grande");
+        }
         UserEntity user = findUser(username);
         user.setDashboardConfig(StringUtils.hasText(config) ? config : null);
         userRepository.save(user);

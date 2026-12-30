@@ -46,8 +46,10 @@ public class UserController {
     @PutMapping("/me/password")
     public ResponseEntity<Void> changePassword(
             @AuthenticationPrincipal UserDetails principal,
-            @Valid @RequestBody ChangePasswordRequest request) {
-        userService.changePassword(principal.getUsername(), request);
+            @Valid @RequestBody ChangePasswordRequest request,
+            HttpServletResponse response) {
+        // Cierra las demás sesiones; esta sigue abierta con el token nuevo.
+        authCookies.write(response, userService.changePassword(principal.getUsername(), request));
         return ResponseEntity.noContent().build();
     }
 

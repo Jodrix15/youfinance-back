@@ -4,6 +4,7 @@ import com.example.finanzas.dto.dashboard.DistribucionPatrimonioResponse;
 import com.example.finanzas.dto.dashboard.FlujoCajaMesResponse;
 import com.example.finanzas.dto.dashboard.GastoCategoriaResponse;
 import com.example.finanzas.dto.dashboard.GastosFijosMesResponse;
+import com.example.finanzas.dto.dashboard.ResumenDashboardResponse;
 import com.example.finanzas.model.PatrimonioSnapshotEntity;
 import com.example.finanzas.model.UserEntity;
 
@@ -13,6 +14,9 @@ import java.util.List;
 public interface DashboardService {
 
     BigDecimal getPatrimonioNeto(UserEntity user);
+
+    /** Cifras de la tarjeta de resumen: patrimonio, capitales y gasto fijo del mes que viene. */
+    ResumenDashboardResponse getResumen(UserEntity user);
 
     /**
      * Reparto del patrimonio: cuentas + cada categoría de inversión (sin deudas),
@@ -37,7 +41,7 @@ public interface DashboardService {
 
     /**
      * Gasto fijo que vence en el mes indicado: suscripciones y recurrentes
-     * activos (los anuales solo en su mes) + cuotas de deuda vigentes.
+     * que se cobraron o se cobrarán ese mes (los anuales solo en su mes) + cuotas de deuda vigentes.
      */
     GastosFijosMesResponse getGastosFijosMes(UserEntity user, int anio, int mes);
 }

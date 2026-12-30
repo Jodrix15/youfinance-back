@@ -75,6 +75,11 @@ services:
         value: "10"
       - key: AUTH_LOGIN_WINDOW_SECONDS
         value: "300"
+      # Código de invitación del registro. Sin valor = registro cerrado.
+      # Render ignora los sync: false al actualizar un blueprint ya creado:
+      # en estos servicios hay que añadirla a mano en Environment.
+      - key: AUTH_REGISTER_INVITATION_CODE
+        sync: false
 
       - key: JAVA_OPTS
         value: -XX:+UseSerialGC -Xss512k -XX:MaxRAMPercentage=70.0
@@ -94,7 +99,7 @@ services:
         value: pro
 
       # ── Base de datos: la BD NUEVA de Aiven ──
-      # Vacía: Flyway ejecutará V1 → V3 en el primer arranque. Sin dump.
+      # Vacía: Flyway crea el esquema en el primer arranque. Sin dump.
       - key: DATASOURCE_URL
         sync: false
       - key: DATASOURCE_USERNAME
@@ -120,6 +125,11 @@ services:
         value: "10"
       - key: AUTH_LOGIN_WINDOW_SECONDS
         value: "300"
+      # Código de invitación del registro. Sin valor = registro cerrado.
+      # Render ignora los sync: false al actualizar un blueprint ya creado:
+      # en estos servicios hay que añadirla a mano en Environment.
+      - key: AUTH_REGISTER_INVITATION_CODE
+        sync: false
 
       - key: JAVA_OPTS
         value: -XX:+UseSerialGC -Xss512k -XX:MaxRAMPercentage=70.0

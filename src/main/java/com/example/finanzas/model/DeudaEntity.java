@@ -1,6 +1,7 @@
 package com.example.finanzas.model;
 
 import com.example.finanzas.model.enums.FrecuenciaEnum;
+import com.example.finanzas.model.enums.TipoDeudaEnum;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -47,6 +48,11 @@ public class DeudaEntity {
     private LocalDate fechaInicio;
 
     private LocalDate fechaVencimiento;
+
+    /** Null en las deudas creadas antes de que existiera el campo. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 30)
+    private TipoDeudaEnum tipo;
 
     // Valores derivados: se calculan a partir de importe/interes/cantidadPagada, no se persisten
     // para evitar quedar desincronizados (mismo patron que InversionEntity.getPlusvalia).

@@ -1,5 +1,6 @@
 package com.example.finanzas.service.impl;
 import com.example.finanzas.model.*;
+import com.example.finanzas.model.enums.OrigenIngresoEnum;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
 import com.example.finanzas.service.CuentaService;
 
@@ -127,6 +128,10 @@ public class CuentaServiceImpl implements CuentaService {
                 throw new IllegalStateException(
                         "No se puede cambiar el tipo de una cuenta con inversiones asignadas.");
             }
+            if (cuentaDTO.tipo() != cuenta.getTipo() && transaccionRepository.existsByCuentaId(id)) {
+                throw new IllegalStateException(
+                        "No se puede cambiar el tipo de una cuenta con movimientos.");
+            }
             cuenta.setTipo(cuentaDTO.tipo());
             aplicarCamposInversion(cuenta, cuentaDTO, user);
         }
@@ -160,6 +165,9 @@ public class CuentaServiceImpl implements CuentaService {
             "En una cuenta de inversión solo se registran ingresos y transferencias: "
                     + "las aportaciones se hacen desde las posiciones.";
 
+    private static final String INVERSION_SOLO_DESDE_POSICIONES =
+            "Las aportaciones y ventas se registran desde las posiciones, no a mano.";
+
     @Transactional
     public TransaccionEntity addTransaccionToCuenta(Long cuentaId, TransaccionDTO transaccionDTO, UserEntity user) {
         CuentaEntity cuenta = cargarCuenta(cuentaId, user);
@@ -170,6 +178,9 @@ public class CuentaServiceImpl implements CuentaService {
 
         if (transaccionDTO.tipoMovimiento() == TipoMovimientoEnum.TRANSFERENCIA) {
             return crearTransferencia(cuenta, transaccionDTO, user);
+        }
+        if (transaccionDTO.tipoMovimiento() == TipoMovimientoEnum.INVERSION) {
+            throw new IllegalArgumentException(INVERSION_SOLO_DESDE_POSICIONES);
         }
 
         TransaccionEntity transaccion = new TransaccionEntity();
@@ -189,6 +200,11 @@ public class CuentaServiceImpl implements CuentaService {
                 && transaccionDTO.tipoMovimiento() == TipoMovimientoEnum.GASTO
                 && transaccion.getTipoMovimiento() != TipoMovimientoEnum.GASTO) {
             throw new IllegalArgumentException(SIN_GASTOS_EN_INVERSION);
+        }
+
+        if (transaccionDTO.tipoMovimiento() == TipoMovimientoEnum.INVERSION
+                && transaccion.getTipoMovimiento() != TipoMovimientoEnum.INVERSION) {
+            throw new IllegalArgumentException(INVERSION_SOLO_DESDE_POSICIONES);
         }
 
         boolean era = transaccion.esTransferencia();
@@ -341,11 +357,30 @@ public class CuentaServiceImpl implements CuentaService {
     }
 
     private void aplicarDTO(TransaccionEntity transaccion, TransaccionDTO transaccionDTO, UserEntity user) {
+        CategoriaEntity categoria = resolverCategoria(transaccionDTO.categoriaId(), user);
+        validarCategoria(transaccion.getCuenta(), transaccionDTO.tipoMovimiento(), categoria);
+        // Una venta es un apunte INVERSION positivo: editarla no puede darle la vuelta.
+        boolean eraVenta = transaccion.getTipoMovimiento() == TipoMovimientoEnum.INVERSION
+                && transaccion.getImporte().signum() > 0;
+        boolean sigueSiendoVenta = eraVenta && transaccionDTO.tipoMovimiento() == TipoMovimientoEnum.INVERSION;
         aplicarComunes(transaccion, transaccionDTO);
-        transaccion.setCategoria(resolverCategoria(transaccionDTO.categoriaId(), user));
-        transaccion.setImporte(conSigno(transaccionDTO.importe(), transaccionDTO.tipoMovimiento()));
+        transaccion.setCategoria(categoria);
+        transaccion.setImporte(sigueSiendoVenta
+                ? transaccionDTO.importe().abs()
+                : conSigno(transaccionDTO.importe(), transaccionDTO.tipoMovimiento()));
         transaccion.setTransferenciaId(null);
         transaccion.setCuentaContrapartida(null);
+    }
+
+    private static void validarCategoria(CuentaEntity cuenta, TipoMovimientoEnum tipo, CategoriaEntity categoria) {
+        if (categoria.getTipo() != tipo) {
+            throw new IllegalArgumentException("La categoría no corresponde al tipo de movimiento");
+        }
+        if (cuenta.esDeInversion() && tipo == TipoMovimientoEnum.INGRESO
+                && categoria.getOrigenIngreso() != OrigenIngresoEnum.INVERSION) {
+            throw new IllegalArgumentException(
+                    "En una cuenta de inversión los ingresos deben usar una categoría de la familia Inversión");
+        }
     }
 
     /** Importe con signo: negativo para gasto/inversión, positivo para ingreso. */
