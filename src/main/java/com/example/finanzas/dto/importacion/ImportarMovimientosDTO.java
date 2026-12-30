@@ -1,0 +1,30 @@
+package com.example.finanzas.dto.importacion;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+public record ImportarMovimientosDTO(
+        @NotEmpty(message = "No hay movimientos que importar")
+        @Size(max = 5000, message = "Demasiados movimientos de una vez")
+        List<@NotNull @Valid Linea> movimientos
+) {
+    /**
+     * Lleva categoría o la otra cuenta (transferencia), nunca las dos cosas.
+     *
+     * @param importe con signo: negativo es un gasto y positivo un ingreso.
+     */
+    public record Linea(
+            @NotNull(message = "La fecha es obligatoria") LocalDate fecha,
+            @NotNull(message = "El importe es obligatorio") BigDecimal importe,
+            @Size(max = 255, message = "La descripción es demasiado larga") String descripcion,
+            Long categoriaId,
+            Long otraCuentaId
+    ) {
+    }
+}
