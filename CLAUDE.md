@@ -1,0 +1,45 @@
+# youFinance-back
+
+Spring Boot 4, Java 21, Maven, JPA, MySQL 8, Flyway y JWT. Paquete base: `com.example.finanzas`.
+
+## Comandos (Windows)
+- Compilar: `.\mvnw.cmd compile`
+- Tests: `.\mvnw.cmd test`. Los de `api/` se saltan sin `TEST_DATASOURCE_URL`; nunca la apuntes a la base real.
+- Arrancar: `.\mvnw.cmd spring-boot:run` (puerto 8080, necesita MySQL local con la base `finanzas`)
+
+Compila antes de dar un cambio por hecho.
+
+## Base de datos
+- `ddl-auto: validate`: Hibernate no crea nada. Todo cambio de esquema necesita una migración nueva en `src/main/resources/db/migration`, con el número siguiente al último que haya.
+- Nunca edites una migración que ya existe.
+
+## Reglas generales
+- Las reglas de negocio van en el service, no en el controller ni en el formulario del front.
+- Cada usuario solo ve lo suyo: todo service comprueba que el recurso, la cuenta o la categoría pertenece al usuario.
+
+## Gastos recurrentes y suscripciones
+- Cada tramo de vida es una fila de `recurrente_periodo` (`fechaInicio`, `fechaFin`). Dar de baja cierra el tramo vigente; reactivar abre otro. Nunca se pisa el anterior, para no perder el historial.
+- De eso se encarga `GastoRecurrenteServiceImpl.update`. `isActive` es redundante y lo sincroniza el service.
+- `fechaPrimerPago`, `fechaUltimoPago`, `fechaFin` y `fechaProximoPago` se calculan a partir del último tramo: no son columnas de `gasto_recurrente`.
+- Los pagos no se guardan ni se registran a mano. No recrees el endpoint `/pago`: se eliminó a propósito.
+- Importe fijo: cuenta el precio en vigor el día de cobro. Importe variable: cuenta solo lo apuntado para ese mes; sin apunte, 0.
+
+## Cuentas, saldos y transferencias
+- El saldo no se guarda: es `saldo_inicial` más la suma de los movimientos.
+- Una transferencia son dos apuntes con el mismo `transferencia_id`, uno negativo y otro positivo. Se crean, editan y borran juntos. No es ingreso ni gasto.
+- El patrimonio neto resta la deuda pendiente, no el total con intereses.
+
+## Cuentas de inversión
+- Están en la misma tabla `cuenta`, con `tipo` = `CORRIENTE` o `INVERSION`.
+- Modelo de efectivo más posiciones: lo transferido queda como efectivo y aportar a una posición lo descuenta.
+- Meter o sacar dinero es una transferencia con una cuenta corriente.
+- Solo admiten ingresos y transferencias, no gastos nuevos. Sus categorías de ingreso son de la familia Inversión.
+
+## Seguridad
+- El registro pide un código de invitación (`AUTH_REGISTER_INVITATION_CODE`); sin código configurado está cerrado. Si se registra alguien ajeno a la familia, Jordi pasa a ser responsable de sus datos (RGPD).
+- El JWT viaja en una cookie httpOnly, con protección CSRF y límite de intentos en el login.
+- Los secretos de UAT y PRO están en Render. Nunca los escribas en el repo.
+
+## Otros documentos
+- `docs/seguridad.md`: cómo funciona la seguridad. Si la cambias, actualízalo.
+- `docs/apuntes_spring_controllers.html` es material de aprendizaje, no especificación.
