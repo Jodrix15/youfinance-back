@@ -173,6 +173,43 @@ public class GastoRecurrenteEntity {
                 .orElse(BigDecimal.ZERO);
     }
 
+    /**
+     * Lo que este gasto carga de verdad en un mes, mirando todos sus tramos de
+     * alta y baja. Un gasto cancelado sigue contando en los meses en los que se
+     * pagó, y uno reactivado no cuenta en los meses que estuvo de baja.
+     * - Fijos: hay cobro si su día de cobro cae dentro de un tramo; el precio es
+     *   el de ese día.
+     * - Variables: el importe apuntado ese mes, si el mes toca algún tramo.
+     * - Anuales: solo en el mes de alta del tramo.
+     * Como mucho un cobro por mes, aunque se dé de baja y de alta en el mismo.
+     */
+    @Transient
+    public BigDecimal getImporteCobradoEnMes(YearMonth mes) {
+        for (RecurrentePeriodoEntity tramo : getPeriodosOrdenados()) {
+            LocalDate alta = tramo.getFechaInicio();
+            if (alta == null || mes.isBefore(YearMonth.from(alta))) {
+                continue;
+            }
+            if (frecuencia == FrecuenciaEnum.ANUAL && mes.getMonthValue() != alta.getMonthValue()) {
+                continue;
+            }
+            LocalDate baja = tramo.getFechaFin();
+            if (tipoImporte == TipoImporteEnum.VARIABLE) {
+                if (baja == null || !mes.isAfter(YearMonth.from(baja))) {
+                    return getImporteApuntadoEnMes(mes);
+                }
+                continue;
+            }
+            LocalDate cobro = mes.atDay(Math.min(alta.getDayOfMonth(), mes.lengthOfMonth()));
+            if (baja == null || !cobro.isAfter(baja)) {
+                return getPrecioEnFecha(cobro)
+                        .map(RecurrentePrecioEntity::getImporte)
+                        .orElse(BigDecimal.ZERO);
+            }
+        }
+        return BigDecimal.ZERO;
+    }
+
     /** Periodos ordenados cronológicamente. */
     @Transient
     public List<RecurrentePeriodoEntity> getPeriodosOrdenados() {
@@ -209,21 +246,11 @@ public class GastoRecurrenteEntity {
         return getUltimoPeriodo().map(RecurrentePeriodoEntity::getFechaFin).orElse(null);
     }
 
-    // Derivado: el próximo pago es el último + un periodo; si aún no ha vencido
-    // ninguno, es el primer pago del tramo. Null si el gasto está dado de baja:
+    // Derivado: el primer cobro posterior a hoy; si aún no ha vencido ninguno,
+    // es el primer pago del tramo. Null si el gasto está dado de baja:
     // un periodo cerrado ya no genera cobros.
     @Transient
     public LocalDate getFechaProximoPago() {
-        if (frecuencia == null || getPeriodoActual().isEmpty()) {
-            return null;
-        }
-        LocalDate ultimoPago = getFechaUltimoPago();
-        if (ultimoPago == null) {
-            return getFechaPrimerPago();
-        }
-        return switch (frecuencia) {
-            case MENSUAL -> ultimoPago.plusMonths(1);
-            case ANUAL -> ultimoPago.plusYears(1);
-        };
+        return getPeriodoActual().map(p -> p.proximoCobroTras(LocalDate.now())).orElse(null);
     }
 }

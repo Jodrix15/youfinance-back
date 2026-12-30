@@ -2,6 +2,7 @@ package com.example.finanzas.controller;
 
 import com.example.finanzas.dto.Deuda.DeudaDTO;
 import com.example.finanzas.dto.Deuda.DeudaDTOResponse;
+import com.example.finanzas.dto.Deuda.PagoDeudaDTO;
 import com.example.finanzas.dto.Deuda.ResumenDeudaResponse;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.service.DeudaService;
@@ -52,6 +53,14 @@ public class DeudaController {
                                                    @Valid @RequestBody DeudaDTO deudaDTO,
                                                    @AuthenticationPrincipal UserEntity user){
         return ResponseEntity.ok(DeudaDTOResponse.from(service.update(id, deudaDTO, user)));
+    }
+
+    /** Paga la deuda desde una cuenta: gasto en la cuenta + importe a lo pagado. */
+    @PostMapping("/{id}/pago")
+    public ResponseEntity<DeudaDTOResponse> pagar(@PathVariable Long id,
+                                                  @Valid @RequestBody PagoDeudaDTO pago,
+                                                  @AuthenticationPrincipal UserEntity user) {
+        return ResponseEntity.ok(DeudaDTOResponse.from(service.pagar(id, pago, user)));
     }
 
     @DeleteMapping("/{id}")

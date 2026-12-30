@@ -5,6 +5,7 @@ import com.example.finanzas.dto.categoria.CrearCategoria;
 import com.example.finanzas.model.CategoriaEntity;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.model.enums.OrigenIngresoEnum;
+import com.example.finanzas.model.enums.TipoCuentaEnum;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
 import com.example.finanzas.repository.CategoriaRepository;
 import com.example.finanzas.repository.GastoRecurrenteRepository;
@@ -67,6 +68,13 @@ public class CategoriaServiceImpl implements CategoriaService {
         if (categoria.getTipo() != dto.tipo() && estaEnUso(id)) {
             throw new IllegalStateException(
                     "No puedes cambiar el tipo de una categoría con movimientos asociados");
+        }
+        if (categoria.getOrigenIngreso() == OrigenIngresoEnum.INVERSION
+                && dto.origenIngreso() != OrigenIngresoEnum.INVERSION
+                && transaccionRepository.existsByCategoriaIdAndTipoMovimientoAndCuentaTipo(
+                        id, TipoMovimientoEnum.INGRESO, TipoCuentaEnum.INVERSION)) {
+            throw new IllegalStateException(
+                    "No puedes sacar de la familia Inversión una categoría con ingresos en cuentas de inversión");
         }
         categoria.setNombreCategoria(dto.nombre());
         categoria.setTipo(dto.tipo());

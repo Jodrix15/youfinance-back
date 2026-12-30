@@ -5,6 +5,7 @@ import com.example.finanzas.dto.dashboard.FlujoCajaMesResponse;
 import com.example.finanzas.dto.dashboard.GastoCategoriaResponse;
 import com.example.finanzas.dto.dashboard.GastosFijosMesResponse;
 import com.example.finanzas.dto.dashboard.PatrimonioSnapshotResponse;
+import com.example.finanzas.dto.dashboard.ResumenDashboardResponse;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.service.CuentaService;
 import com.example.finanzas.service.DashboardService;
@@ -30,6 +31,12 @@ public class DashboardController {
     private final CuentaService cuentaService;
     private final InversionService inversionService;
     private final DeudaService deudaService;
+
+    /** Todas las cifras de la tarjeta de resumen en una sola petición. */
+    @GetMapping("/resumen")
+    public ResponseEntity<ResumenDashboardResponse> getResumen(@AuthenticationPrincipal UserEntity user) {
+        return ResponseEntity.ok(dashboardService.getResumen(user));
+    }
 
     @GetMapping("/patrimonio-neto")
     public ResponseEntity<BigDecimal> getPatrimonioNeto(@AuthenticationPrincipal UserEntity user) {

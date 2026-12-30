@@ -4,10 +4,10 @@ import com.example.finanzas.dto.dashboard.DistribucionPatrimonioResponse;
 import com.example.finanzas.dto.dashboard.FlujoCajaMesResponse;
 import com.example.finanzas.dto.dashboard.GastoCategoriaResponse;
 import com.example.finanzas.dto.dashboard.GastosFijosMesResponse;
+import com.example.finanzas.dto.dashboard.ResumenDashboardResponse;
 import com.example.finanzas.dto.inversion.DistribucionCategoriaResponse;
 import com.example.finanzas.model.DeudaEntity;
 import com.example.finanzas.model.Gastos.GastoRecurrenteEntity;
-import com.example.finanzas.model.Gastos.RecurrentePrecioEntity;
 import com.example.finanzas.model.PatrimonioSnapshotEntity;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.model.enums.FrecuenciaEnum;
@@ -49,6 +49,17 @@ public class DashboardServiceImpl implements DashboardService {
         return cuentaService.getImporteTotal(user)
                 .add(inversionService.getImporteTotal(user))
                 .subtract(deudaService.getPendienteTotal(user));
+    }
+
+    @Override
+    public ResumenDashboardResponse getResumen(UserEntity user) {
+        BigDecimal cuentas = cuentaService.getImporteTotal(user);
+        BigDecimal inversiones = inversionService.getImporteTotal(user);
+        BigDecimal deudas = deudaService.getPendienteTotal(user);
+        YearMonth proximo = YearMonth.now().plusMonths(1);
+        BigDecimal gastoFijo = getGastosFijosMes(user, proximo.getYear(), proximo.getMonthValue()).total();
+        return new ResumenDashboardResponse(
+                cuentas.add(inversiones).subtract(deudas), cuentas, inversiones, deudas, gastoFijo);
     }
 
     @Override
@@ -160,7 +171,7 @@ public class DashboardServiceImpl implements DashboardService {
         BigDecimal suscripciones = BigDecimal.ZERO;
         BigDecimal recurrentes = BigDecimal.ZERO;
         for (GastoRecurrenteEntity gasto : gastoRecurrenteService.getAllGastosRecurrentes(user)) {
-            BigDecimal importe = importeRecurrenteEnMes(gasto, objetivo);
+            BigDecimal importe = gasto.getImporteCobradoEnMes(objetivo);
             if (gasto.getTipoPago() == TipoPagoEnum.SUSCRIPCION) {
                 suscripciones = suscripciones.add(importe);
             } else {
@@ -178,42 +189,18 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     /**
-     * Importe que un recurrente/suscripción carga realmente en el mes dado.
-     * Sin fecha de fin: activo desde el primer pago hasta que se desactiva.
-     * Mensual → cada mes; anual → solo en el mes ancla (el del primer pago).
-     */
-    private BigDecimal importeRecurrenteEnMes(GastoRecurrenteEntity gasto, YearMonth objetivo) {
-        if (!gasto.isActive()) {
-            return BigDecimal.ZERO;
-        }
-        // El importe de ESE mes, no el de hoy (fijos: el del día de cobro; variables: el apuntado).
-        BigDecimal importe = gasto.getImporteEnMes(objetivo);
-        if (importe.signum() == 0) {
-            return BigDecimal.ZERO;
-        }
-        LocalDate primerPago = gasto.getFechaPrimerPago();
-        if (primerPago != null && objetivo.isBefore(YearMonth.from(primerPago))) {
-            return BigDecimal.ZERO;
-        }
-        if (gasto.getFrecuencia() == FrecuenciaEnum.MENSUAL) {
-            return importe;
-        }
-        // Anual: cae una vez al año, en el mes del primer pago (o del próximo).
-        LocalDate ancla = primerPago != null ? primerPago : gasto.getFechaProximoPago();
-        if (ancla == null) {
-            return BigDecimal.ZERO;
-        }
-        return objetivo.getMonthValue() == ancla.getMonthValue() ? importe : BigDecimal.ZERO;
-    }
-
-    /**
      * Cuota que una deuda carga realmente en el mes dado: solo entre la fecha de
      * inicio (si la hay) y el vencimiento. Mensual → cada mes; anual → en el mes
-     * de la fecha de inicio, o del vencimiento si no hay inicio.
+     * de la fecha de inicio, o del vencimiento si no hay inicio. Una deuda ya
+     * saldada no genera cuotas a partir del mes siguiente al actual.
      */
     private BigDecimal importeDeudaEnMes(DeudaEntity deuda, YearMonth objetivo) {
         BigDecimal cuota = deuda.getCuota() != null ? deuda.getCuota() : BigDecimal.ZERO;
         if (cuota.signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal pendiente = deuda.getCantidadPendiente();
+        if (pendiente != null && pendiente.signum() <= 0 && objetivo.isAfter(YearMonth.now())) {
             return BigDecimal.ZERO;
         }
         LocalDate inicio = deuda.getFechaInicio();

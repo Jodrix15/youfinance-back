@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 
 /**
@@ -52,24 +53,49 @@ public class RecurrentePeriodoEntity {
     }
 
     /**
-     * Último cobro del tramo. No se almacena: los pagos caen siempre el mismo
-     * día que el alta, así que basta con contar cuántos periodos completos han
-     * pasado hasta la fecha de referencia. Null si aún no ha vencido ninguno,
-     * es decir, si se dio de baja antes del primer pago.
+     * Último cobro del tramo. No se almacena: los pagos caen el mismo día que
+     * el alta, recortado si el mes es más corto (un 31 cobra el 28 en febrero
+     * y vuelve al 31 en marzo). Null si aún no ha vencido ninguno, es decir,
+     * si se dio de baja antes del primer pago.
      */
     @Transient
     public LocalDate getFechaUltimoPago() {
-        FrecuenciaEnum frecuencia = gastoRecurrente != null ? gastoRecurrente.getFrecuencia() : null;
-        if (frecuencia == null || fechaInicio == null) {
+        if (frecuencia() == null || fechaInicio == null) {
             return null;
         }
-        LocalDate referencia = getFechaReferencia();
-        if (referencia.isBefore(fechaInicio)) {
+        long vencidos = cobrosVencidos(getFechaReferencia());
+        return vencidos == 0 ? null : fechaCobro(vencidos - 1);
+    }
+
+    /** Primer cobro posterior a {@code fecha}; el del alta si aún no ha vencido ninguno. */
+    public LocalDate proximoCobroTras(LocalDate fecha) {
+        if (frecuencia() == null || fechaInicio == null) {
             return null;
         }
-        return switch (frecuencia) {
-            case MENSUAL -> fechaInicio.plusMonths(ChronoUnit.MONTHS.between(fechaInicio, referencia));
-            case ANUAL -> fechaInicio.plusYears(ChronoUnit.YEARS.between(fechaInicio, referencia));
+        return fechaCobro(cobrosVencidos(fecha));
+    }
+
+    /** Cobros vencidos hasta {@code fecha}, incluida. */
+    private long cobrosVencidos(LocalDate fecha) {
+        if (fecha.isBefore(fechaInicio)) {
+            return 0;
+        }
+        long n = switch (frecuencia()) {
+            case MENSUAL -> ChronoUnit.MONTHS.between(YearMonth.from(fechaInicio), YearMonth.from(fecha));
+            case ANUAL -> (long) fecha.getYear() - fechaInicio.getYear();
         };
+        return fechaCobro(n).isAfter(fecha) ? n : n + 1;
+    }
+
+    /** Siempre desde el alta, para no arrastrar el recorte de un mes corto. */
+    private LocalDate fechaCobro(long n) {
+        return switch (frecuencia()) {
+            case MENSUAL -> fechaInicio.plusMonths(n);
+            case ANUAL -> fechaInicio.plusYears(n);
+        };
+    }
+
+    private FrecuenciaEnum frecuencia() {
+        return gastoRecurrente != null ? gastoRecurrente.getFrecuencia() : null;
     }
 }
