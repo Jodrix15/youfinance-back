@@ -1,0 +1,9 @@
+# Lo que no debe entrar en la imagen: claves locales, historial y salidas de compilación.
+.env*
+.git
+.github
+.idea
+.vscode
+docs
+target
+*.md
