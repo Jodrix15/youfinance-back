@@ -2,6 +2,7 @@ package com.example.finanzas.dto.user;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -17,7 +18,11 @@ public class UpdateProfileRequest {
     private String username;
 
     @Email(message = "El email no es válido")
+    @Size(max = 255, message = "El email es demasiado largo")
     private String email;
 
+    /** El front admite fotos de 2 MB, que en base64 ocupan un tercio más. */
+    @Size(max = 3_000_000, message = "La foto no puede superar 2 MB")
+    @Pattern(regexp = "|data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+", message = "La foto debe ser una imagen")
     private String fotoPerfil;
 }

@@ -13,13 +13,19 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Rate limiting sencillo (ventana fija en memoria) para POST /api/auth/login,
- * pensado para frenar ataques de fuerza bruta. Limita el nº de intentos por IP
- * dentro de una ventana temporal; superado el límite responde 429.
+ * Rate limiting sencillo (ventana fija en memoria) para POST /api/auth/login y
+ * POST /api/auth/register, pensado para frenar ataques de fuerza bruta. Limita el
+ * nº de intentos por IP, con un contador por ruta, dentro de una ventana temporal;
+ * superado el límite responde 429.
+ *
+ * La IP sale de X-Forwarded-For, que un cliente puede falsear si llama al back sin
+ * pasar por el front. Por eso no es la única barrera: LoginFailureLimiter cuenta los
+ * fallos por cuenta, y el registro exige un código de invitación largo.
  *
  * Limitaciones conocidas: el contador es por instancia (no distribuido). Si se
  * despliega en varias réplicas o detrás de un balanceador conviene mover esto a
@@ -30,7 +36,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Component
 public class LoginRateLimitFilter extends OncePerRequestFilter {
 
-    private static final String LOGIN_PATH = "/api/auth/login";
+    private static final Set<String> LIMITED_PATHS =
+            Set.of("/api/auth/login", "/api/auth/register");
 
     private final int maxAttempts;
     private final long windowMillis;
@@ -50,18 +57,18 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
 
-        if (!isLoginRequest(request)) {
+        if (!isLimitedRequest(request)) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String ip = clientIp(request);
+        String key = request.getRequestURI() + "|" + clientIp(request);
         long now = System.currentTimeMillis();
         if (buckets.size() > 10_000) {
             buckets.values().removeIf(w -> now - w.start > windowMillis);
         }
 
-        Window window = buckets.compute(ip, (k, existing) -> {
+        Window window = buckets.compute(key, (k, existing) -> {
             if (existing == null || now - existing.start > windowMillis) {
                 return new Window(now);
             }
@@ -74,8 +81,10 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter));
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            // Sin esto el contenedor escribe en ISO-8859-1 y las tildes llegan rotas.
+            response.setCharacterEncoding("UTF-8");
             response.getWriter().write(
-                    "{\"detail\":\"Demasiados intentos de inicio de sesión. Inténtalo de nuevo en "
+                    "{\"detail\":\"Demasiados intentos. Inténtalo de nuevo en "
                             + retryAfter + " segundos.\"}");
             return;
         }
@@ -83,9 +92,9 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    private boolean isLoginRequest(HttpServletRequest request) {
+    private boolean isLimitedRequest(HttpServletRequest request) {
         return "POST".equalsIgnoreCase(request.getMethod())
-                && LOGIN_PATH.equals(request.getRequestURI());
+                && LIMITED_PATHS.contains(request.getRequestURI());
     }
 
     private String clientIp(HttpServletRequest request) {

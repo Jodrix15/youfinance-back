@@ -6,6 +6,7 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.ProviderManager;
@@ -17,6 +18,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -68,13 +70,18 @@ public class SecurityConfig {
                 .ignoringRequestMatchers("/api/auth/**")
             )
             // 403 con el motivo real (CSRF vs. permiso) en JSON, no un genérico.
-            .exceptionHandling(ex -> ex.accessDeniedHandler(accessDeniedHandler))
+            // Sin sesión válida, 401 y no el 403 por defecto: es lo que el front espera
+            // para llevar al login cuando la sesión caduca o se cierra desde otro sitio.
+            .exceptionHandling(ex -> ex
+                .accessDeniedHandler(accessDeniedHandler)
+                .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/**", "/error").permitAll()
                 // Gestión de feedback: listar y cambiar estado es exclusivo de admin.
                 // (Enviar feedback —POST /api/feedback— queda para cualquier autenticado.)
                 .requestMatchers(HttpMethod.GET, "/api/feedback").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/feedback/**").hasRole("ADMIN")
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 // El resto de recursos van filtrados por el usuario del token
                 // (@AuthenticationPrincipal), así que basta con estar autenticado.
                 .anyRequest().authenticated()
