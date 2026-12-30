@@ -1,6 +1,8 @@
 spring:
   application:
     name: finanzas
+  config:
+    import: optional:file:./.env.properties
   flyway:
     enabled: true
     baseline-on-migrate: true
@@ -9,8 +11,8 @@ spring:
   datasource:
     url: jdbc:mysql://localhost:3306/finanzas
     driver-class-name: com.mysql.cj.jdbc.Driver
-    username: root
-    password: "root"
+    username: ${DATASOURCE_USERNAME}
+    password: ${DATASOURCE_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: validate
@@ -21,5 +23,5 @@ spring:
     database-platform: org.hibernate.dialect.MySQLDialect
 
 jwt:
-  secret: ZmluYW56YXMtc2VjcmV0LWtleS1hdC1sZWFzdC0yNTYtYml0cy1sb25nLWZvci1qd3Q=
+  secret: ${JWT_TOKEN}
   expiration: 86400000
