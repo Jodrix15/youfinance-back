@@ -6,6 +6,7 @@ import com.example.finanzas.dto.inversion.ClasificacionDTO;
 import com.example.finanzas.dto.inversion.CuentaInversionResponse;
 import com.example.finanzas.dto.inversion.EvolucionRendimientoResponse;
 import com.example.finanzas.dto.inversion.OperacionInversionDTO;
+import com.example.finanzas.dto.inversion.PreciosAutomaticosResponse;
 import com.example.finanzas.dto.inversion.PreciosResponse;
 import com.example.finanzas.dto.inversion.RendimientoMesResponse;
 import com.example.finanzas.dto.inversion.RendimientoResponse;
@@ -19,6 +20,7 @@ import com.example.finanzas.dto.inversion.VariacionesResponse;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.service.InversionService;
 import com.example.finanzas.service.PatrimonioService.Rango;
+import com.example.finanzas.service.impl.PreciosAutomaticos;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -35,6 +37,7 @@ import java.util.Set;
 public class InversionController {
 
     private final InversionService inversionService;
+    private final PreciosAutomaticos preciosAutomaticos;
 
     @GetMapping
     public ResponseEntity<List<InversionResponse>> getAllInversiones(@AuthenticationPrincipal UserEntity user) {
@@ -65,6 +68,12 @@ public class InversionController {
                                                  @AuthenticationPrincipal UserEntity user) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(InversionResponse.from(inversionService.add(inversionDTO, user)));
+    }
+
+    /** Pone los precios que falten. No hace nada si el usuario no los tiene activados. */
+    @PostMapping("/precios-automaticos")
+    public ResponseEntity<PreciosAutomaticosResponse> actualizarPrecios(@AuthenticationPrincipal UserEntity user) {
+        return ResponseEntity.ok(preciosAutomaticos.actualizar(user));
     }
 
     @PutMapping("/{id}")
