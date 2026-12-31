@@ -19,4 +19,8 @@ public interface InversionPrecioRepository extends JpaRepository<InversionPrecio
     @Modifying
     @Query("delete from InversionPrecioEntity p where p.inversion.id = :id")
     void borrarDe(@Param("id") Long inversionId);
+
+    @Modifying
+    @Query("delete from InversionPrecioEntity p where p.inversion.id = :id and p.fecha > :fecha")
+    void borrarDespuesDe(@Param("id") Long inversionId, @Param("fecha") LocalDate fecha);
 }

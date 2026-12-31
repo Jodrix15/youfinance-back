@@ -43,6 +43,13 @@ public class HistorialPrecios {
         repository.save(fila);
     }
 
+    /** Pasa a ser el precio de la posición aunque tuviera uno más reciente, escrito a mano. */
+    void sustituir(InversionEntity inversion, LocalDate fecha, BigDecimal precio) {
+        repository.borrarDespuesDe(inversion.getId(), fecha);
+        inversion.setPrecioFecha(null);
+        apuntar(inversion, fecha, precio);
+    }
+
     /** El precio de una compra o venta sirve de precio de ese día, si no había otro. */
     void apuntarSiFalta(InversionEntity inversion, LocalDate fecha, BigDecimal precio) {
         if (repository.findByInversionIdAndFecha(inversion.getId(), fecha).isEmpty()) {

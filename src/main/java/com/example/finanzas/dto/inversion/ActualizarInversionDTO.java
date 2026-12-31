@@ -22,6 +22,7 @@ import java.time.LocalDate;
  * @param fecha         día de la aportación, para el movimiento de efectivo; null = hoy.
  * @param codigo        ISIN o símbolo; null = no cambia, vacío = se quita.
  * @param noCotiza      true = el valor se escribe a mano: quita la cantidad y el precio.
+ * @param precioAutomatico true = el precio es el último cierre del ISIN; false o un precio = a mano; null = no cambia.
  */
 public record ActualizarInversionDTO(
         @PositiveOrZero BigDecimal aportacion,
@@ -33,5 +34,6 @@ public record ActualizarInversionDTO(
         @Size(max = 20) String codigo,
         @Positive @Digits(integer = 15, fraction = 10) BigDecimal cantidad,
         @Positive @Digits(integer = 15, fraction = 8) BigDecimal precio,
-        Boolean noCotiza
+        Boolean noCotiza,
+        Boolean precioAutomatico
 ) {}

@@ -22,6 +22,7 @@ import java.time.LocalDate;
  * @param codigo        ISIN o símbolo. Opcional.
  * @param cantidad      unidades; va siempre con el precio de una.
  * @param noCotiza      true si no tiene precio de mercado y su valor se escribe a mano.
+ * @param precioAutomatico true = el precio es el último cierre del ISIN de {@code codigo}; el que se mande se ignora.
  */
 public record InversionDTO(
         @NotNull Long categoriaId,
@@ -34,5 +35,6 @@ public record InversionDTO(
         @Size(max = 20) String codigo,
         @Positive @Digits(integer = 15, fraction = 10) BigDecimal cantidad,
         @Positive @Digits(integer = 15, fraction = 8) BigDecimal precio,
-        Boolean noCotiza
+        Boolean noCotiza,
+        Boolean precioAutomatico
 ) {}

@@ -29,6 +29,7 @@ import com.example.finanzas.repository.TransaccionRepository;
 import com.example.finanzas.service.CuentaService;
 import com.example.finanzas.service.InversionService;
 import com.example.finanzas.service.PatrimonioService;
+import com.example.finanzas.service.impl.EodhdPrecios.Cotizacion;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
@@ -77,9 +78,12 @@ public class InversionServiceImpl implements InversionService {
     private final HistorialInversiones historial;
     private final HistorialPrecios precios;
     private final RendimientoInversiones rendimiento;
+    private final PreciosAutomaticos automaticos;
 
     /** Decimales de la cantidad en la base de datos. */
     private static final int DECIMALES_CANTIDAD = 10;
+    /** Las fichas de los fondos redondean cada parte y pueden pasarse de 100. */
+    private static final BigDecimal SUMA_MAXIMA = BigDecimal.valueOf(105);
 
     public InversionEntity getInversionById(Long id, UserEntity user){
         InversionEntity inversion = repository.findById(id)
@@ -100,7 +104,15 @@ public class InversionServiceImpl implements InversionService {
         inversion.setNombre(limpiarNombre(inversionDTO.nombre()));
         inversion.setCapitalAportado(inversionDTO.capitalAportado());
         inversion.setCodigo(limpiarCodigo(inversionDTO.codigo()));
-        if (inversionDTO.cantidad() != null || inversionDTO.precio() != null) {
+        if (Boolean.TRUE.equals(inversionDTO.precioAutomatico())) {
+            Cotizacion cierre = automaticos.exigir(inversion.getCodigo(), user);
+            exigirCantidadYPrecio(inversionDTO.cantidad(), cierre.cierre());
+            inversion.setCantidad(inversionDTO.cantidad());
+            inversion.setPrecio(cierre.cierre());
+            inversion.setPrecioFecha(cierre.fecha());
+            inversion.setPrecioAutomatico(true);
+            inversion.valorarPorPrecio();
+        } else if (inversionDTO.cantidad() != null || inversionDTO.precio() != null) {
             exigirCantidadYPrecio(inversionDTO.cantidad(), inversionDTO.precio());
             inversion.setCantidad(inversionDTO.cantidad());
             inversion.setPrecio(inversionDTO.precio());
@@ -152,7 +164,7 @@ public class InversionServiceImpl implements InversionService {
         InversionEntity inversion = getInversionById(id, user);
 
         if (Stream.of(dto.aportacion(), dto.valorActual(), dto.nombre(), dto.categoriaId(), dto.codigo(),
-                dto.cantidad(), dto.precio(), dto.noCotiza()).allMatch(Objects::isNull)) {
+                dto.cantidad(), dto.precio(), dto.noCotiza(), dto.precioAutomatico()).allMatch(Objects::isNull)) {
             throw new IllegalArgumentException("No has indicado ningún cambio");
         }
 
@@ -162,6 +174,7 @@ public class InversionServiceImpl implements InversionService {
         if (dto.categoriaId() != null) {
             inversion.setCategoria(resolverCategoria(dto.categoriaId(), user));
         }
+        boolean otroCodigo = dto.codigo() != null && !Objects.equals(limpiarCodigo(dto.codigo()), inversion.getCodigo());
         if (dto.codigo() != null) {
             inversion.setCodigo(limpiarCodigo(dto.codigo()));
         }
@@ -178,13 +191,37 @@ public class InversionServiceImpl implements InversionService {
 
         // 2) Cómo se valora: cantidad × precio, o un valor escrito a mano.
         BigDecimal cantidadAntes = inversion.getCantidad();
-        valorar(inversion, dto);
+        boolean sigueAutomatica = inversion.isPrecioAutomatico() && otroCodigo && dto.precioAutomatico() == null
+                && dto.precio() == null && dto.valorActual() == null && !Boolean.TRUE.equals(dto.noCotiza());
+        if (Boolean.TRUE.equals(dto.precioAutomatico()) || sigueAutomatica) {
+            valorarConCierre(inversion, dto, user);
+        } else {
+            if (Boolean.FALSE.equals(dto.precioAutomatico()) || dto.precio() != null || Boolean.TRUE.equals(dto.noCotiza())) {
+                inversion.setPrecioAutomatico(false);
+            }
+            valorar(inversion, dto);
+        }
         if (cantidadAntes != null && inversion.tieneCantidad()) {
             // Corregir las unidades no es ganar ni perder; cambiar el precio, sí.
             historial.apuntarEntrada(user, inversion.getCuenta(), inversion.getCantidad().subtract(cantidadAntes)
                     .multiply(inversion.getPrecio()).setScale(2, RoundingMode.HALF_UP));
         }
         return guardarYApuntar(inversion, user);
+    }
+
+    /** Precio automático: manda el último cierre, aunque hubiera uno a mano más reciente. */
+    private void valorarConCierre(InversionEntity inversion, ActualizarInversionDTO dto, UserEntity user) {
+        if (dto.precio() != null || dto.valorActual() != null || Boolean.TRUE.equals(dto.noCotiza())) {
+            throw new IllegalArgumentException("Con el precio automático solo se indica la cantidad");
+        }
+        Cotizacion cierre = automaticos.exigir(inversion.getCodigo(), user);
+        BigDecimal cantidad = dto.cantidad() != null ? dto.cantidad() : inversion.getCantidad();
+        exigirCantidadYPrecio(cantidad, cierre.cierre());
+        inversion.setCantidad(cantidad);
+        inversion.setNoCotiza(false);
+        inversion.setPrecioAutomatico(true);
+        precios.sustituir(inversion, cierre.fecha(), cierre.cierre());
+        inversion.valorarPorPrecio();
     }
 
     private void valorar(InversionEntity inversion, ActualizarInversionDTO dto) {
@@ -339,7 +376,10 @@ public class InversionServiceImpl implements InversionService {
             return Optional.empty();
         }
         if (conCantidad) {
-            precios.apuntarSiFalta(inversion, fecha, dto.precio());
+            // Con precio automático vale el último cierre, no lo que se pagó.
+            if (!inversion.isPrecioAutomatico()) {
+                precios.apuntarSiFalta(inversion, fecha, dto.precio());
+            }
             inversion.valorarPorPrecio();
         }
         return Optional.of(guardarYApuntar(inversion, user));
@@ -518,6 +558,7 @@ public class InversionServiceImpl implements InversionService {
                     parte.setCantidad(cantidad);
                     parte.setPrecio(original.getPrecio());
                     parte.setPrecioFecha(original.getPrecioFecha());
+                    parte.setPrecioAutomatico(original.isPrecioAutomatico());
                 }
                 InversionEntity guardada = repository.save(parte);
                 precios.copiar(original, guardada);
@@ -589,7 +630,7 @@ public class InversionServiceImpl implements InversionService {
         return repository.save(inversion);
     }
 
-    /** Un 0 es lo mismo que no indicarlo. */
+    /** Un 0 es lo mismo que no indicarlo. Se guarda lo que diga la ficha; el front lo enseña sobre 100. */
     private static <K> void reemplazar(Map<K, BigDecimal> guardado, Map<K, BigDecimal> nuevo, String que) {
         Map<K, BigDecimal> limpio = new HashMap<>();
         BigDecimal suma = BigDecimal.ZERO;
@@ -603,9 +644,9 @@ public class InversionServiceImpl implements InversionService {
                 suma = suma.add(parte);
             }
         }
-        if (suma.compareTo(BigDecimal.valueOf(100)) > 0) {
+        if (suma.compareTo(SUMA_MAXIMA) > 0) {
             throw new IllegalArgumentException(que + " suman " + suma.stripTrailingZeros().toPlainString()
-                    + " %: como mucho, 100");
+                    + " %: tienen que sumar 100");
         }
         guardado.keySet().retainAll(limpio.keySet());
         guardado.putAll(limpio);

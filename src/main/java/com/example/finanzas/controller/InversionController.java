@@ -6,6 +6,7 @@ import com.example.finanzas.dto.inversion.ClasificacionDTO;
 import com.example.finanzas.dto.inversion.CuentaInversionResponse;
 import com.example.finanzas.dto.inversion.EvolucionRendimientoResponse;
 import com.example.finanzas.dto.inversion.OperacionInversionDTO;
+import com.example.finanzas.dto.inversion.PrecioEncontradoResponse;
 import com.example.finanzas.dto.inversion.PreciosAutomaticosResponse;
 import com.example.finanzas.dto.inversion.PreciosResponse;
 import com.example.finanzas.dto.inversion.RendimientoMesResponse;
@@ -74,6 +75,12 @@ public class InversionController {
     @PostMapping("/precios-automaticos")
     public ResponseEntity<PreciosAutomaticosResponse> actualizarPrecios(@AuthenticationPrincipal UserEntity user) {
         return ResponseEntity.ok(preciosAutomaticos.actualizar(user));
+    }
+
+    @GetMapping("/precio-encontrado")
+    public ResponseEntity<PrecioEncontradoResponse> buscarPrecio(@RequestParam String codigo,
+                                                                 @AuthenticationPrincipal UserEntity user) {
+        return ResponseEntity.ok(preciosAutomaticos.buscar(codigo, user));
     }
 
     @PutMapping("/{id}")
