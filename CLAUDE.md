@@ -21,8 +21,11 @@ Compila antes de dar un cambio por hecho.
 - Cada tramo de vida es una fila de `recurrente_periodo` (`fechaInicio`, `fechaFin`). Dar de baja cierra el tramo vigente; reactivar abre otro. Nunca se pisa el anterior, para no perder el historial.
 - De eso se encarga `GastoRecurrenteServiceImpl.update`. `isActive` es redundante y lo sincroniza el service.
 - `fechaPrimerPago`, `fechaUltimoPago`, `fechaFin` y `fechaProximoPago` se calculan a partir del último tramo: no son columnas de `gasto_recurrente`.
-- Los pagos no se guardan ni se registran a mano. No recrees el endpoint `/pago`: se eliminó a propósito.
-- Importe fijo: cuenta el precio en vigor el día de cobro. Importe variable: cuenta solo lo apuntado para ese mes; sin apunte, 0.
+- `recurrente_pago` enlaza un mes con el movimiento que lo paga. No guarda importes: se leen del movimiento. Un mes tiene un solo pago y un movimiento paga un solo mes. Al partir el movimiento, todas las partes siguen enlazadas (`parte`) y lo pagado es su suma.
+- Solo enlaza o apunta el usuario. Las sugerencias (`ParecidoPago`) nunca enlazan solas y no se crean movimientos por fecha.
+- Un mes sin enlazar no es un impago: no se sabe.
+- El movimiento tiene que ser un gasto del mismo mes, del anterior o del siguiente. Si al editarlo deja de serlo, se suelta el enlace. Al borrarlo, lo borra la base de datos.
+- Lo que cuenta cada mes: lo pagado, si está enlazado. Si no, en los fijos el precio en vigor el día de cobro y en los variables lo apuntado para ese mes; sin apunte, 0.
 
 ## Cuentas, saldos y transferencias
 - El saldo no se guarda: es `saldo_inicial` más la suma de los movimientos.

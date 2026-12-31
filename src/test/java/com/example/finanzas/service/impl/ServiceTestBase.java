@@ -11,6 +11,7 @@ import com.example.finanzas.model.enums.TipoMovimientoEnum;
 import com.example.finanzas.repository.CategoriaRepository;
 import com.example.finanzas.repository.CuentaRepository;
 import com.example.finanzas.repository.InversionRepository;
+import com.example.finanzas.repository.RecurrentePagoRepository;
 import com.example.finanzas.repository.TransaccionRepository;
 import org.junit.jupiter.api.BeforeEach;
 
@@ -39,8 +40,10 @@ abstract class ServiceTestBase {
     final CategoriaRepository categoriaRepository = mock(CategoriaRepository.class);
     final InversionRepository inversionRepository = mock(InversionRepository.class);
     final HistorialInversiones historial = mock(HistorialInversiones.class);
+    final RecurrentePagoRepository recurrentePagoRepository = mock(RecurrentePagoRepository.class);
     final CuentaServiceImpl cuentaService = new CuentaServiceImpl(
-            cuentaRepository, transaccionRepository, categoriaRepository, inversionRepository, historial);
+            cuentaRepository, transaccionRepository, categoriaRepository, inversionRepository, historial,
+            recurrentePagoRepository);
 
     final Map<Long, TransaccionEntity> apuntes = new LinkedHashMap<>();
     private long siguienteId = 100;

@@ -6,6 +6,8 @@ import com.example.finanzas.dto.movimiento.TotalDiaResponse;
 import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
+import com.example.finanzas.model.Gastos.PagoRecurrente;
+import com.example.finanzas.repository.RecurrentePagoRepository;
 import com.example.finanzas.repository.TransaccionRepository;
 import com.example.finanzas.service.MovimientoService;
 import lombok.RequiredArgsConstructor;
@@ -19,8 +21,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -31,6 +36,7 @@ public class MovimientoServiceImpl implements MovimientoService {
             "fechaTransaccion", "categoria.nombreCategoria", "cuenta.nombreCuenta", "tipoMovimiento", "importe", "descripcion", "id");
 
     private final TransaccionRepository repository;
+    private final RecurrentePagoRepository pagoRepository;
 
     @Override
     public MovimientosPageResponse buscar(UserEntity user,
@@ -45,9 +51,9 @@ public class MovimientoServiceImpl implements MovimientoService {
 
         Page<TransaccionEntity> page = repository.buscar(user.getId(), tipo, cuentaId, categoriaId, anio, mes, like,
                 ordenEstable(pageable));
-        List<MovimientoResponse> contenido = page.getContent().stream()
-                .map(MovimientoResponse::from)
-                .toList();
+        List<Long> ids = page.getContent().stream().map(TransaccionEntity::getId).toList();
+        List<MovimientoResponse> contenido = conPago(page.getContent(),
+                ids.isEmpty() ? List.of() : pagoRepository.deMovimientos(ids));
 
         BigDecimal ingresos = BigDecimal.ZERO;
         BigDecimal gastos = BigDecimal.ZERO;
@@ -129,8 +135,15 @@ public class MovimientoServiceImpl implements MovimientoService {
 
     @Override
     public List<MovimientoResponse> getTodas(UserEntity user) {
-        return repository.findAllByUserIdFetch(user.getId()).stream()
-                .map(MovimientoResponse::from)
+        return conPago(repository.findAllByUserIdFetch(user.getId()), pagoRepository.delUsuario(user.getId()));
+    }
+
+    /** Añade a cada movimiento el recurrente que paga, si está enlazado con alguno. */
+    private static List<MovimientoResponse> conPago(List<TransaccionEntity> movimientos, List<PagoRecurrente> pagos) {
+        Map<Long, PagoRecurrente> porMovimiento = pagos.stream()
+                .collect(Collectors.toMap(PagoRecurrente::transaccionId, Function.identity()));
+        return movimientos.stream()
+                .map(t -> MovimientoResponse.from(t, porMovimiento.get(t.getId())))
                 .toList();
     }
 }

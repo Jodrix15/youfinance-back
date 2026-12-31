@@ -32,7 +32,7 @@ class GastoRecurrenteTest extends ServiceTestBase {
     private final GastoRecurrenteRepository repository = mock(GastoRecurrenteRepository.class);
     private final RecurrentePrecioRepository precioRepository = mock(RecurrentePrecioRepository.class);
     private final GastoRecurrenteServiceImpl service = new GastoRecurrenteServiceImpl(
-            repository, precioRepository, categoriaRepository);
+            repository, precioRepository, categoriaRepository, recurrentePagoRepository);
     private GastoRecurrenteEntity gasto;
 
     @BeforeEach

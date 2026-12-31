@@ -7,6 +7,7 @@ import com.example.finanzas.dto.importacion.MovimientoLeidoResponse;
 import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
+import com.example.finanzas.repository.RecurrentePagoRepository;
 import com.example.finanzas.service.CuentaService;
 import com.example.finanzas.service.CuentaService.NuevaTransaccion;
 import com.example.finanzas.service.ImportacionService;
@@ -20,30 +21,36 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class ImportacionServiceImpl implements ImportacionService {
 
-    /** Un traspaso puede llegar a la otra cuenta unos días después de salir. */
-    private static final int DIAS_MARGEN_TRANSFERENCIA = 3;
+    /**
+     * Un traspaso puede llegar a la otra cuenta unos días después de salir, y el
+     * pago de un recurrente suele apuntarse antes de que el banco lo cargue.
+     */
+    private static final int DIAS_MARGEN = 3;
 
     private final CuentaService cuentaService;
+    private final RecurrentePagoRepository pagoRepository;
 
     @Override
     @Transactional(readOnly = true)
     public LecturaCsvResponse leer(Long cuentaId, byte[] archivo, UserEntity user) {
         // Antes de leer nada: comprueba que la cuenta existe y es del usuario.
         List<TransaccionEntity> pendientes = new ArrayList<>(cuentaService.getAllTransacciones(cuentaId, user));
+        Set<Long> pagosDeRecurrentes = pagoRepository.movimientosEnlazadosDeCuenta(cuentaId);
         LectorCsv.Lectura lectura = LectorCsv.leer(archivo, user.getMoneda());
 
         // Dos pasadas: las coincidencias exactas eligen antes que las de fecha cercana.
         List<LectorCsv.Movimiento> leidos = lectura.movimientos();
         boolean[] repetido = new boolean[leidos.size()];
-        for (int margen : new int[]{0, DIAS_MARGEN_TRANSFERENCIA}) {
+        for (int margen : new int[]{0, DIAS_MARGEN}) {
             for (int i = 0; i < repetido.length; i++) {
                 if (!repetido[i]) {
-                    repetido[i] = consumirCoincidencia(leidos.get(i), pendientes, margen);
+                    repetido[i] = consumirCoincidencia(leidos.get(i), pendientes, pagosDeRecurrentes, margen);
                 }
             }
         }
@@ -62,11 +69,12 @@ public class ImportacionServiceImpl implements ImportacionService {
      * apuntado y dos iguales en el archivo, solo se marca uno.
      */
     private static boolean consumirCoincidencia(LectorCsv.Movimiento leido, List<TransaccionEntity> pendientes,
-                                                int margen) {
+                                                Set<Long> pagosDeRecurrentes, int margen) {
         TransaccionEntity coincidencia = pendientes.stream()
                 .filter(t -> t.getFechaTransaccion() != null)
                 .filter(t -> t.getImporte().compareTo(leido.importe()) == 0)
-                .filter(t -> dias(t, leido.fecha()) <= (t.esTransferencia() ? margen : 0))
+                .filter(t -> dias(t, leido.fecha())
+                        <= (t.esTransferencia() || pagosDeRecurrentes.contains(t.getId()) ? margen : 0))
                 .min(Comparator.comparingLong(t -> dias(t, leido.fecha())))
                 .orElse(null);
         return coincidencia != null && pendientes.remove(coincidencia);

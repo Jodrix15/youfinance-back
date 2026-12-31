@@ -1,5 +1,6 @@
 package com.example.finanzas.service.impl;
 import com.example.finanzas.model.*;
+import com.example.finanzas.model.Gastos.RecurrentePagoEntity;
 import com.example.finanzas.model.enums.OrigenIngresoEnum;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
 import com.example.finanzas.service.CuentaService;
@@ -12,6 +13,7 @@ import com.example.finanzas.dto.movimiento.PartirMovimientoDTO;
 import com.example.finanzas.repository.CategoriaRepository;
 import com.example.finanzas.repository.CuentaRepository;
 import com.example.finanzas.repository.InversionRepository;
+import com.example.finanzas.repository.RecurrentePagoRepository;
 import com.example.finanzas.model.enums.TipoCuentaEnum;
 import com.example.finanzas.repository.TransaccionRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -22,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -41,6 +44,7 @@ public class CuentaServiceImpl implements CuentaService {
     private final CategoriaRepository categoriaRepository;
     private final InversionRepository inversionRepository;
     private final HistorialInversiones historialInversiones;
+    private final RecurrentePagoRepository recurrentePagoRepository;
 
     // ── Lectura ──────────────────────────────────────────────────────────────
 
@@ -311,6 +315,8 @@ public class CuentaServiceImpl implements CuentaService {
 
         // La categoría se comprueba con la cuenta nueva antes de tocar nada.
         validarCategoria(cuenta, transaccionDTO.tipoMovimiento(), resolverCategoria(transaccionDTO.categoriaId(), user));
+        boolean cambiaFechaOTipo = transaccion.getTipoMovimiento() != transaccionDTO.tipoMovimiento()
+                || !Objects.equals(transaccion.getFechaTransaccion(), transaccionDTO.fecha());
         transaccion.setCuenta(cuenta);
         LocalDate fechaAnterior = transaccion.getFechaTransaccion();
         aplicarDTO(transaccion, transaccionDTO, user);
@@ -322,7 +328,21 @@ public class CuentaServiceImpl implements CuentaService {
             historialInversiones.desplazar(user, cuenta, transaccion.getFechaTransaccion(), enPosiciones);
             historialInversiones.desplazar(user, cuenta, fechaAnterior, enPosiciones.negate());
         }
+        if (cambiaFechaOTipo) {
+            soltarPagoSiYaNoVale(transaccion);
+        }
         return transaccionRepository.save(transaccion);
+    }
+
+    /**
+     * Si era el pago de un recurrente y ha dejado de ser un gasto o se ha ido a
+     * otra época, ese mes deja de constar como pagado. Al borrar el movimiento
+     * no hace falta: el enlace se borra con él.
+     */
+    private void soltarPagoSiYaNoVale(TransaccionEntity transaccion) {
+        recurrentePagoRepository.findByTransaccionId(transaccion.getId())
+                .filter(p -> !RecurrentePagoEntity.puedePagar(transaccion, YearMonth.from(p.getMes())))
+                .ifPresent(recurrentePagoRepository::delete);
     }
 
     @Transactional
@@ -374,7 +394,8 @@ public class CuentaServiceImpl implements CuentaService {
     /**
      * El movimiento se queda con la primera parte y el resto se crean a su lado,
      * en la misma cuenta y con la misma fecha: el saldo no cambia. No quedan
-     * enlazados; cada parte es desde entonces un movimiento más.
+     * enlazados; cada parte es desde entonces un movimiento más. Si pagaba un mes
+     * de un recurrente, lo siguen pagando todas: lo pagado no cambia por partirlo.
      */
     @Transactional
     public void partirMovimiento(Long id, List<PartirMovimientoDTO.Parte> partes, UserEntity user) {
@@ -396,7 +417,26 @@ public class CuentaServiceImpl implements CuentaService {
                         original.getFechaTransaccion(), null))
                 .toList();
         updateTransaccion(cuentaId, id, nuevos.get(0), user);
-        nuevos.stream().skip(1).forEach(dto -> addTransaccionToCuenta(cuentaId, dto, user));
+        List<TransaccionEntity> resto = nuevos.stream().skip(1)
+                .map(dto -> addTransaccionToCuenta(cuentaId, dto, user))
+                .toList();
+        recurrentePagoRepository.findByTransaccionId(id).ifPresent(pago -> repartirPago(pago, resto));
+    }
+
+    private void repartirPago(RecurrentePagoEntity pago, List<TransaccionEntity> resto) {
+        // El pago puede estar ya partido de antes.
+        int parte = recurrentePagoRepository
+                .findByGastoRecurrenteIdAndMes(pago.getGastoRecurrente().getId(), pago.getMes()).stream()
+                .mapToInt(RecurrentePagoEntity::getParte)
+                .max().orElse(pago.getParte());
+        for (TransaccionEntity movimiento : resto) {
+            RecurrentePagoEntity otra = new RecurrentePagoEntity();
+            otra.setGastoRecurrente(pago.getGastoRecurrente());
+            otra.setMes(pago.getMes());
+            otra.setTransaccion(movimiento);
+            otra.setParte(++parte);
+            recurrentePagoRepository.save(otra);
+        }
     }
 
     private List<TransaccionEntity> cargarMovimientos(List<Long> ids, UserEntity user) {

@@ -4,6 +4,7 @@ import com.example.finanzas.model.enums.FrecuenciaEnum;
 import com.example.finanzas.model.enums.TipoImporteEnum;
 import com.example.finanzas.model.enums.TipoPagoEnum;
 import com.example.finanzas.model.Gastos.GastoRecurrenteEntity;
+import com.example.finanzas.model.Gastos.PagoRecurrente;
 import com.example.finanzas.model.Gastos.RecurrentePrecioEntity;
 
 import java.math.BigDecimal;
@@ -26,7 +27,8 @@ public record GastoRecurrenteResponse(
         boolean active,
         BigDecimal importeActual,
         List<RecurrentePrecioResponse> historial,
-        List<RecurrentePeriodoResponse> periodos
+        List<RecurrentePeriodoResponse> periodos,
+        List<RecurrentePagoResponse> pagos
 ) {
     public static GastoRecurrenteResponse from(GastoRecurrenteEntity gasto) {
         List<RecurrentePrecioEntity> precios = gasto.getHistorial() != null
@@ -38,9 +40,7 @@ public record GastoRecurrenteResponse(
                 .map(RecurrentePrecioResponse::from)
                 .toList();
 
-        BigDecimal importeActual = gasto.getPrecioVigente()
-                .map(RecurrentePrecioEntity::getImporte)
-                .orElse(null);
+        BigDecimal importeActual = gasto.getImporteVigente().orElse(null);
 
         return new GastoRecurrenteResponse(
                 gasto.getId(),
@@ -59,6 +59,10 @@ public record GastoRecurrenteResponse(
                 historial,
                 gasto.getPeriodosOrdenados().stream()
                         .map(RecurrentePeriodoResponse::from)
+                        .toList(),
+                gasto.getPagos().values().stream()
+                        .sorted(Comparator.comparing(PagoRecurrente::mes))
+                        .map(RecurrentePagoResponse::from)
                         .toList()
         );
     }
