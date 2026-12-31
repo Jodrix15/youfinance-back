@@ -8,6 +8,7 @@ import com.example.finanzas.dto.cuenta.CuentaDTO;
 import com.example.finanzas.dto.cuenta.ResumenCuentaResponse;
 import com.example.finanzas.dto.cuenta.TransaccionDTO;
 import com.example.finanzas.dto.movimiento.EditarMovimientosDTO;
+import com.example.finanzas.dto.movimiento.PartirMovimientoDTO;
 import com.example.finanzas.repository.CategoriaRepository;
 import com.example.finanzas.repository.CuentaRepository;
 import com.example.finanzas.repository.InversionRepository;
@@ -368,6 +369,34 @@ public class CuentaServiceImpl implements CuentaService {
                 borrarApuntes(t);
             }
         }
+    }
+
+    /**
+     * El movimiento se queda con la primera parte y el resto se crean a su lado,
+     * en la misma cuenta y con la misma fecha: el saldo no cambia. No quedan
+     * enlazados; cada parte es desde entonces un movimiento más.
+     */
+    @Transactional
+    public void partirMovimiento(Long id, List<PartirMovimientoDTO.Parte> partes, UserEntity user) {
+        TransaccionEntity original = cargarMovimientos(List.of(id), user).get(0);
+        TipoMovimientoEnum tipo = original.getTipoMovimiento();
+        if (tipo != TipoMovimientoEnum.GASTO && tipo != TipoMovimientoEnum.INGRESO) {
+            throw new IllegalArgumentException("Solo se parten los gastos y los ingresos");
+        }
+        BigDecimal suma = partes.stream()
+                .map(PartirMovimientoDTO.Parte::importe)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (suma.compareTo(original.getImporte().abs()) != 0) {
+            throw new IllegalArgumentException("Las partes tienen que sumar el importe del movimiento");
+        }
+        Long cuentaId = original.getCuenta().getId();
+        List<TransaccionDTO> nuevos = partes.stream()
+                .map(p -> new TransaccionDTO(tipo, p.categoriaId(), null, p.importe(),
+                        p.descripcion() == null || p.descripcion().isBlank() ? null : p.descripcion().strip(),
+                        original.getFechaTransaccion(), null))
+                .toList();
+        updateTransaccion(cuentaId, id, nuevos.get(0), user);
+        nuevos.stream().skip(1).forEach(dto -> addTransaccionToCuenta(cuentaId, dto, user));
     }
 
     private List<TransaccionEntity> cargarMovimientos(List<Long> ids, UserEntity user) {

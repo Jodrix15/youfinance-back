@@ -4,6 +4,7 @@ import com.example.finanzas.dto.movimiento.BorrarMovimientosDTO;
 import com.example.finanzas.dto.movimiento.EditarMovimientosDTO;
 import com.example.finanzas.dto.movimiento.MovimientoResponse;
 import com.example.finanzas.dto.movimiento.MovimientosPageResponse;
+import com.example.finanzas.dto.movimiento.PartirMovimientoDTO;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
 import com.example.finanzas.service.CuentaService;
@@ -17,6 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -62,6 +64,15 @@ public class TransaccionController {
     public ResponseEntity<Void> editar(@Valid @RequestBody EditarMovimientosDTO cambios,
                                        @AuthenticationPrincipal UserEntity user) {
         cuentaService.editarMovimientos(cambios, user);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Reparte un movimiento entre varias categorías, sin cambiar lo que suma. */
+    @PostMapping("/{id}/partes")
+    public ResponseEntity<Void> partir(@PathVariable Long id,
+                                       @Valid @RequestBody PartirMovimientoDTO dto,
+                                       @AuthenticationPrincipal UserEntity user) {
+        cuentaService.partirMovimiento(id, dto.partes(), user);
         return ResponseEntity.noContent().build();
     }
 

@@ -117,6 +117,22 @@ class CifrasTest extends ApiTestBase {
     }
 
     @Test
+    void partirUnGastoReparteLasCategoriasSinTocarElSaldo() throws Exception {
+        int id = get(ana, "/api/transacciones?anio=2026&mes=1&tipo=GASTO").<Integer>dato("$.contenido[0].id");
+        String ruta = "/api/transacciones/" + id + "/partes";
+        String partes = "{\"partes\":[{\"categoriaId\":%d,\"importe\":60.25,\"descripcion\":\"súper\"},{\"categoriaId\":%d,\"importe\":%s}]}";
+        assertThat(enviar(ana, HttpMethod.POST, ruta, partes.formatted(comida, ocio, "19")).estado()).isEqualTo(400);
+        assertThat(enviar(registrar("eva"), HttpMethod.POST, ruta, partes.formatted(comida, ocio, "20")).estado())
+                .isIn(403, 404);
+        Respuesta r = enviar(ana, HttpMethod.POST, ruta, partes.formatted(comida, ocio, "20"));
+        assertThat(r.estado()).as(r.cuerpo()).isEqualTo(204);
+        assertThat(cifra("/api/cuenta/" + corriente, "$.saldo")).isEqualByComparingTo("2870.50");
+        String enero = "/api/dashboard/gastos-categoria?anio=2026&mes=1";
+        assertThat(cifra(enero, "$[0].total")).isEqualByComparingTo("60.25");
+        assertThat(cifra(enero, "$[1].total")).isEqualByComparingTo("20");
+    }
+
+    @Test
     void elGastoPorCategoriaVaDeMayorAMenor() throws Exception {
         Respuesta r = get(ana, "/api/dashboard/gastos-categoria");
         assertThat(r.cuerpo()).containsSubsequence("Comida", "Ocio").doesNotContain("Sueldo");

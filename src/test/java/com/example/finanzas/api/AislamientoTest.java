@@ -192,6 +192,8 @@ class AislamientoTest extends ApiTestBase {
                 new Intento(delete, "/api/cuenta/{id}/transacciones/{transaccionId}", null, cuenta, movimiento),
                 new Intento(post, "/api/cuenta/{cuentaId}/importacion",
                         "{\"movimientos\":[{\"fecha\":\"2026-01-10\",\"importe\":-5,\"categoriaId\":%d}]}".formatted(gasto), cuenta),
+                new Intento(post, "/api/transacciones/{id}/partes",
+                        "{\"partes\":[{\"categoriaId\":%1$d,\"importe\":1},{\"categoriaId\":%1$d,\"importe\":1}]}".formatted(gasto), movimiento),
                 new Intento(put, "/api/categoria/{id}", "{\"nombre\":\"Robada\",\"tipo\":\"GASTO\"}", gasto),
                 new Intento(delete, "/api/categoria/{id}", null, fondos),
                 new Intento(put, "/api/categoria/grupos/{id}", "{\"nombre\":\"Robado\",\"tipo\":\"GASTO\"}", grupo),
