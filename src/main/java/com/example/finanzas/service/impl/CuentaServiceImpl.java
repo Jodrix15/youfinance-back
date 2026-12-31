@@ -7,6 +7,7 @@ import com.example.finanzas.service.CuentaService;
 import com.example.finanzas.dto.cuenta.CuentaDTO;
 import com.example.finanzas.dto.cuenta.ResumenCuentaResponse;
 import com.example.finanzas.dto.cuenta.TransaccionDTO;
+import com.example.finanzas.dto.movimiento.EditarMovimientosDTO;
 import com.example.finanzas.repository.CategoriaRepository;
 import com.example.finanzas.repository.CuentaRepository;
 import com.example.finanzas.repository.InversionRepository;
@@ -20,8 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -168,6 +171,9 @@ public class CuentaServiceImpl implements CuentaService {
     private static final String INVERSION_SOLO_DESDE_POSICIONES =
             "Las aportaciones y ventas se registran desde las posiciones, no a mano.";
 
+    private static final String INVERSION_NO_CAMBIA_DE_CUENTA =
+            "Una aportación o venta no se puede cambiar de cuenta: pertenece a su posición.";
+
     @Transactional
     public TransaccionEntity addTransaccionToCuenta(Long cuentaId, TransaccionDTO transaccionDTO, UserEntity user) {
         CuentaEntity cuenta = cargarCuenta(cuentaId, user);
@@ -193,12 +199,20 @@ public class CuentaServiceImpl implements CuentaService {
     @Transactional
     public TransaccionEntity updateTransaccion(Long cuentaId, Long transaccionId, TransaccionDTO transaccionDTO, UserEntity user) {
         TransaccionEntity transaccion = getTransaccion(cuentaId, transaccionId, user);
-        validarDTO(transaccionDTO, cuentaId);
+        boolean cambiaDeCuenta = transaccionDTO.cuentaId() != null && !transaccionDTO.cuentaId().equals(cuentaId);
+        // Las reglas que siguen son las de la cuenta en la que va a quedar.
+        CuentaEntity cuenta = cambiaDeCuenta
+                ? cargarCuenta(transaccionDTO.cuentaId(), user)
+                : transaccion.getCuenta();
+        validarDTO(transaccionDTO, cuenta.getId());
+        if (cambiaDeCuenta && transaccion.getTipoMovimiento() == TipoMovimientoEnum.INVERSION) {
+            throw new IllegalArgumentException(INVERSION_NO_CAMBIA_DE_CUENTA);
+        }
         // Los gastos que ya existían en cuentas de inversión se pueden seguir editando;
         // lo que no se permite es convertir otro movimiento en gasto.
-        if (transaccion.getCuenta().esDeInversion()
+        if (cuenta.esDeInversion()
                 && transaccionDTO.tipoMovimiento() == TipoMovimientoEnum.GASTO
-                && transaccion.getTipoMovimiento() != TipoMovimientoEnum.GASTO) {
+                && (cambiaDeCuenta || transaccion.getTipoMovimiento() != TipoMovimientoEnum.GASTO)) {
             throw new IllegalArgumentException(SIN_GASTOS_EN_INVERSION);
         }
 
@@ -214,13 +228,16 @@ public class CuentaServiceImpl implements CuentaService {
         // número de apuntes, así que se rehace en vez de parchearse.
         if (era != sera) {
             borrarApuntes(transaccion);
-            return addTransaccionToCuenta(cuentaId, transaccionDTO, user);
+            return addTransaccionToCuenta(cuenta.getId(), transaccionDTO, user);
         }
 
         if (sera) {
-            return actualizarTransferencia(transaccion, transaccionDTO, user);
+            return actualizarTransferencia(transaccion, cuenta, transaccionDTO, user);
         }
 
+        // La categoría se comprueba con la cuenta nueva antes de tocar nada.
+        validarCategoria(cuenta, transaccionDTO.tipoMovimiento(), resolverCategoria(transaccionDTO.categoriaId(), user));
+        transaccion.setCuenta(cuenta);
         aplicarDTO(transaccion, transaccionDTO, user);
         return transaccionRepository.save(transaccion);
     }
@@ -228,6 +245,57 @@ public class CuentaServiceImpl implements CuentaService {
     @Transactional
     public void deleteTransaccion(Long cuentaId, Long transaccionId, UserEntity user) {
         borrarApuntes(getTransaccion(cuentaId, transaccionId, user));
+    }
+
+    // ── Varios movimientos a la vez ──────────────────────────────────────────
+
+    /**
+     * Completa cada movimiento con sus datos actuales y lo pasa por
+     * {@link #updateTransaccion}, así valen las mismas reglas que al editarlo de
+     * uno en uno.
+     */
+    @Transactional
+    public void editarMovimientos(EditarMovimientosDTO cambios, UserEntity user) {
+        for (TransaccionEntity t : cargarMovimientos(cambios.ids(), user)) {
+            if (t.esTransferencia() && cambios.categoriaId() != null) {
+                throw new IllegalArgumentException("Una transferencia no lleva categoría");
+            }
+            if (!t.esTransferencia() && cambios.otraCuentaId() != null) {
+                throw new IllegalArgumentException("Solo una transferencia tiene otra cuenta");
+            }
+            Long categoriaActual = t.getCategoria() != null ? t.getCategoria().getId() : null;
+            Long otraActual = t.getCuentaContrapartida() != null ? t.getCuentaContrapartida().getId() : null;
+            String descripcion = cambios.descripcion() == null ? t.getDescripcion() : cambios.descripcion().strip();
+            updateTransaccion(t.getCuenta().getId(), t.getId(), new TransaccionDTO(
+                    t.getTipoMovimiento(),
+                    cambios.categoriaId() != null ? cambios.categoriaId() : categoriaActual,
+                    cambios.otraCuentaId() != null ? cambios.otraCuentaId() : otraActual,
+                    cambios.importe() != null ? cambios.importe() : t.getImporte().abs(),
+                    descripcion == null || descripcion.isEmpty() ? null : descripcion,
+                    cambios.fecha() != null ? cambios.fecha() : t.getFechaTransaccion(),
+                    cambios.cuentaId()), user);
+        }
+    }
+
+    @Transactional
+    public void borrarMovimientos(List<Long> ids, UserEntity user) {
+        Set<String> transferenciasBorradas = new HashSet<>();
+        for (TransaccionEntity t : cargarMovimientos(ids, user)) {
+            // Si vienen los dos apuntes de una transferencia, el primero ya se lleva al otro.
+            if (t.getTransferenciaId() == null || transferenciasBorradas.add(t.getTransferenciaId())) {
+                borrarApuntes(t);
+            }
+        }
+    }
+
+    private List<TransaccionEntity> cargarMovimientos(List<Long> ids, UserEntity user) {
+        List<Long> distintos = ids.stream().distinct().toList();
+        List<TransaccionEntity> movimientos = transaccionRepository.findAllById(distintos);
+        if (movimientos.size() != distintos.size()) {
+            throw new EntityNotFoundException("Alguno de los movimientos ya no existe");
+        }
+        movimientos.forEach(t -> verificarPropiedad(t.getCuenta(), user));
+        return movimientos;
     }
 
     // ── Transferencias ───────────────────────────────────────────────────────
@@ -270,7 +338,8 @@ public class CuentaServiceImpl implements CuentaService {
      * interpreta siempre como "la otra cuenta"; así editar desde el lado
      * receptor nunca invierte el sentido del traspaso sin avisar.
      */
-    private TransaccionEntity actualizarTransferencia(TransaccionEntity apunte, TransaccionDTO dto, UserEntity user) {
+    private TransaccionEntity actualizarTransferencia(TransaccionEntity apunte, CuentaEntity cuenta,
+                                                      TransaccionDTO dto, UserEntity user) {
         TransaccionEntity contrario = transaccionRepository.findByTransferenciaId(apunte.getTransferenciaId()).stream()
                 .filter(a -> !a.getId().equals(apunte.getId()))
                 .findFirst()
@@ -283,12 +352,13 @@ public class CuentaServiceImpl implements CuentaService {
 
         aplicarComunes(apunte, dto);
         apunte.setImporte(apunteEsSalida ? magnitud.negate() : magnitud);
+        apunte.setCuenta(cuenta);
         apunte.setCuentaContrapartida(otraCuenta);
 
         aplicarComunes(contrario, dto);
         contrario.setImporte(apunteEsSalida ? magnitud : magnitud.negate());
         contrario.setCuenta(otraCuenta);
-        contrario.setCuentaContrapartida(apunte.getCuenta());
+        contrario.setCuentaContrapartida(cuenta);
 
         transaccionRepository.save(contrario);
         return transaccionRepository.save(apunte);

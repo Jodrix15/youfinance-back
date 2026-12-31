@@ -12,6 +12,7 @@ import java.time.LocalDate;
  * @param cuentaDestinoId obligatorio solo en TRANSFERENCIA; debe ser distinto de la cuenta origen.
  *                        La coherencia entre tipo, categoría y destino se valida en el servicio,
  *                        que es donde se puede comprobar la propiedad de la cuenta destino.
+ * @param cuentaId       solo al editar: cuenta a la que se cambia el movimiento. Null = se queda donde está.
  */
 public record TransaccionDTO(
         @NotNull(message = "El tipo de movimiento es obligatorio") TipoMovimientoEnum tipoMovimiento,
@@ -20,6 +21,11 @@ public record TransaccionDTO(
         @NotNull(message = "El importe es obligatorio")
         @Positive(message = "El importe debe ser mayor que cero") BigDecimal importe,
         String descripcion,
-        @NotNull(message = "La fecha es obligatoria") LocalDate fecha
+        @NotNull(message = "La fecha es obligatoria") LocalDate fecha,
+        Long cuentaId
 ) {
+    public TransaccionDTO(TipoMovimientoEnum tipoMovimiento, Long categoriaId, Long cuentaDestinoId,
+                          BigDecimal importe, String descripcion, LocalDate fecha) {
+        this(tipoMovimiento, categoriaId, cuentaDestinoId, importe, descripcion, fecha, null);
+    }
 }

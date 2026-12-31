@@ -53,12 +53,13 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
 
     /**
      * Búsqueda paginada/filtrada. El texto :q llega ya en minúsculas y con %..%.
+     * Sin cuenta, cada transferencia sale una sola vez: solo su apunte de salida.
      * El join con categoría es LEFT: las transferencias no tienen categoría y un
      * inner join implícito las dejaría fuera del listado.
      */
     @Query("select t from TransaccionEntity t left join t.categoria c where t.user.id = :userId " +
             "and (:tipo is null or t.tipoMovimiento = :tipo) " +
-            "and (:cuentaId is null or t.cuenta.id = :cuentaId) " +
+            "and (t.cuenta.id = :cuentaId or (:cuentaId is null and (t.transferenciaId is null or t.importe < 0))) " +
             "and (:anio is null or year(t.fechaTransaccion) = :anio) " +
             "and (:mes is null or month(t.fechaTransaccion) = :mes) " +
             "and (:q is null or lower(t.descripcion) like :q " +
@@ -96,6 +97,7 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
     /**
      * Por día del conjunto filtrado, entre dos fechas incluidas: número de
      * movimientos e ingresos menos gastos (null si no hay ni unos ni otros).
+     * Cuenta las transferencias igual que {@link #buscar}.
      */
     @Query("select t.fechaTransaccion, count(t), " +
             "sum(case when t.tipoMovimiento in (" +
@@ -105,7 +107,7 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
             "where t.user.id = :userId " +
             "and t.fechaTransaccion between :desde and :hasta " +
             "and (:tipo is null or t.tipoMovimiento = :tipo) " +
-            "and (:cuentaId is null or t.cuenta.id = :cuentaId) " +
+            "and (t.cuenta.id = :cuentaId or (:cuentaId is null and (t.transferenciaId is null or t.importe < 0))) " +
             "and (:anio is null or year(t.fechaTransaccion) = :anio) " +
             "and (:mes is null or month(t.fechaTransaccion) = :mes) " +
             "and (:q is null or lower(t.descripcion) like :q " +

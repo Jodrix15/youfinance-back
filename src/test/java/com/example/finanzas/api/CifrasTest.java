@@ -71,7 +71,49 @@ class CifrasTest extends ApiTestBase {
     @Test
     void ordenarPorCategoriaNoEscondeLasTransferencias() throws Exception {
         assertThat(cifra("/api/transacciones?sort=categoria.nombreCategoria,asc&size=50", "$.contenido.length()"))
-                .isEqualByComparingTo("9");
+                .isEqualByComparingTo("7");
+    }
+
+    @Test
+    void sinCuentaCadaTransferenciaSaleUnaVezYConCuentaSaleSuApunte() throws Exception {
+        String todas = "/api/transacciones?tipo=TRANSFERENCIA&sort=fechaTransaccion,desc";
+        assertThat(cifra(todas, "$.totalElementos")).isEqualByComparingTo("2");
+        assertThat(get(ana, todas).<List<?>>dato("$.contenido[?(@.importe > 0)]")).isEmpty();
+        assertThat(cifra(todas, "$.dias[0].movimientos")).isEqualByComparingTo("2");
+        assertThat(cifra(todas + "&cuentaId=" + ahorro, "$.totalElementos")).isEqualByComparingTo("1");
+        assertThat(cifra(todas + "&cuentaId=" + ahorro, "$.contenido[0].importe")).isEqualByComparingTo("300");
+    }
+
+    @Test
+    void ordenaPorCuenta() throws Exception {
+        assertThat(get(ana, "/api/transacciones?sort=cuenta.nombreCuenta,asc").estado()).isEqualTo(200);
+    }
+
+    @Test
+    void cambiarVariosALaVezGuardaTodosONinguno() throws Exception {
+        List<Integer> gastos = get(ana, "/api/transacciones?tipo=GASTO").dato("$.contenido[*].id");
+        Respuesta bien = enviar(ana, HttpMethod.PATCH, "/api/transacciones",
+                "{\"ids\":%s,\"categoriaId\":%d,\"cuentaId\":%d}".formatted(gastos, ocio, ahorro));
+        assertThat(bien.estado()).as(bien.cuerpo()).isEqualTo(204);
+        assertThat(cifra("/api/cuenta/" + ahorro, "$.saldo")).isEqualByComparingTo("170");
+        assertThat(get(ana, "/api/dashboard/gastos-categoria").cuerpo()).doesNotContain("Comida");
+
+        // Con un ingreso por medio, la categoría de gasto no vale: no cambia ninguno.
+        List<Integer> todos = get(ana, "/api/transacciones?anio=2026&mes=1&sort=id,desc").dato("$.contenido[*].id");
+        Respuesta mal = enviar(ana, HttpMethod.PATCH, "/api/transacciones",
+                "{\"ids\":%s,\"fecha\":\"2020-01-01\",\"categoriaId\":%d}".formatted(todos, comida));
+        assertThat(mal.estado()).isEqualTo(400);
+        assertThat(cifra("/api/transacciones?anio=2020", "$.totalElementos")).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void borrarVariosQuitaTambienLaOtraParteDeLasTransferencias() throws Exception {
+        List<Integer> ids = get(ana, "/api/transacciones?anio=2026&mes=1").dato("$.contenido[*].id");
+        assertThat(enviar(ana, HttpMethod.POST, "/api/transacciones/borrado", "{\"ids\":%s}".formatted(ids)).estado())
+                .isEqualTo(204);
+        assertThat(cifra("/api/cuenta/" + ahorro, "$.saldo")).isEqualByComparingTo("0");
+        assertThat(cifra("/api/cuenta/" + corriente, "$.saldo")).isEqualByComparingTo("1450.25");
+        assertThat(enviar(ana, HttpMethod.POST, "/api/transacciones/borrado", "{\"ids\":[]}").estado()).isEqualTo(400);
     }
 
     @Test

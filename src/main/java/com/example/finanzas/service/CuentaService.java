@@ -3,6 +3,7 @@ package com.example.finanzas.service;
 import com.example.finanzas.dto.cuenta.CuentaDTO;
 import com.example.finanzas.dto.cuenta.ResumenCuentaResponse;
 import com.example.finanzas.dto.cuenta.TransaccionDTO;
+import com.example.finanzas.dto.movimiento.EditarMovimientosDTO;
 import com.example.finanzas.model.CuentaEntity;
 import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.UserEntity;
@@ -35,4 +36,10 @@ public interface CuentaService {
     TransaccionEntity updateTransaccion(Long cuentaId, Long transaccionId, TransaccionDTO transaccionDTO, UserEntity user);
 
     void deleteTransaccion(Long cuentaId, Long transaccionId, UserEntity user);
+
+    /** Cambia varios movimientos a la vez: o se cambian todos o ninguno. */
+    void editarMovimientos(EditarMovimientosDTO cambios, UserEntity user);
+
+    /** Borra varios movimientos a la vez: o se borran todos o ninguno. */
+    void borrarMovimientos(List<Long> ids, UserEntity user);
 }

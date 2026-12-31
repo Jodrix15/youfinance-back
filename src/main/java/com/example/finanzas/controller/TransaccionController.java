@@ -1,10 +1,14 @@
 package com.example.finanzas.controller;
 
+import com.example.finanzas.dto.movimiento.BorrarMovimientosDTO;
+import com.example.finanzas.dto.movimiento.EditarMovimientosDTO;
 import com.example.finanzas.dto.movimiento.MovimientoResponse;
 import com.example.finanzas.dto.movimiento.MovimientosPageResponse;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
+import com.example.finanzas.service.CuentaService;
 import com.example.finanzas.service.MovimientoService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -12,6 +16,9 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,10 +31,12 @@ import java.util.List;
 public class TransaccionController {
 
     private final MovimientoService movimientoService;
+    private final CuentaService cuentaService;
 
     /**
      * Histórico global paginado, filtrable (tipo, cuenta, texto) y ordenable
      * (p. ej. ?sort=importe,desc). Incluye el resumen de totales del filtro.
+     * Sin cuenta, cada transferencia sale una vez, como salida de su cuenta de origen.
      */
     @GetMapping
     public ResponseEntity<MovimientosPageResponse> buscar(
@@ -45,5 +54,21 @@ public class TransaccionController {
     @GetMapping("/todas")
     public ResponseEntity<List<MovimientoResponse>> todas(@AuthenticationPrincipal UserEntity user) {
         return ResponseEntity.ok(movimientoService.getTodas(user));
+    }
+
+    /** Cambia a la vez los campos que lleguen en uno o varios movimientos. */
+    @PatchMapping
+    public ResponseEntity<Void> editar(@Valid @RequestBody EditarMovimientosDTO cambios,
+                                       @AuthenticationPrincipal UserEntity user) {
+        cuentaService.editarMovimientos(cambios, user);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Borra uno o varios movimientos. Es un POST porque los ids van en el cuerpo. */
+    @PostMapping("/borrado")
+    public ResponseEntity<Void> borrar(@Valid @RequestBody BorrarMovimientosDTO dto,
+                                       @AuthenticationPrincipal UserEntity user) {
+        cuentaService.borrarMovimientos(dto.ids(), user);
+        return ResponseEntity.noContent().build();
     }
 }
