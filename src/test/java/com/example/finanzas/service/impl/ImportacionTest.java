@@ -34,7 +34,8 @@ class ImportacionTest extends ServiceTestBase {
     void preparar() {
         user.setMoneda(com.example.finanzas.model.enums.MonedaEnum.EUR);
         importacion = new ImportacionServiceImpl(cuentaService, recurrentePagoRepository,
-                huchaMovimientoRepository, fondosHuchas);
+                huchaMovimientoRepository, fondosHuchas, org.mockito.Mockito.mock(TransferenciasAlImportar.class),
+                org.mockito.Mockito.mock(com.example.finanzas.service.HuchaService.class));
     }
 
     private LecturaCsvResponse leer(String csv) {
@@ -42,7 +43,7 @@ class ImportacionTest extends ServiceTestBase {
     }
 
     private static Linea linea(String importe, Long categoriaId, Long otraCuentaId) {
-        return new Linea(FECHA, new BigDecimal(importe), "nota", categoriaId, otraCuentaId, null);
+        return new Linea(FECHA, new BigDecimal(importe), "nota", categoriaId, otraCuentaId, null, null, null, null);
     }
 
     private void importar(Linea... lineas) {
@@ -65,8 +66,8 @@ class ImportacionTest extends ServiceTestBase {
         assertThat(r.avisos()).isEmpty();
         assertThat(r.movimientos()).containsExactly(
                 new MovimientoLeidoResponse(5, LocalDate.of(2026, 1, 5), "PANADERÍA; \"LA ESPIGA\"",
-                        new BigDecimal("-1234.50"), false),
-                new MovimientoLeidoResponse(6, LocalDate.of(2026, 1, 31), "Nómina", new BigDecimal("2000.00"), false));
+                        new BigDecimal("-1234.50"), false, false, List.of(), null),
+                new MovimientoLeidoResponse(6, LocalDate.of(2026, 1, 31), "Nómina", new BigDecimal("2000.00"), false, false, List.of(), null));
     }
 
     @Test
@@ -74,6 +75,31 @@ class ImportacionTest extends ServiceTestBase {
         LecturaCsvResponse r = leer("Fecha;Concepto;Cargo;Abono\n01/02/2026;Luz;45,10;\n02/02/2026;Bizum;;20\n");
         assertThat(r.movimientos()).extracting(MovimientoLeidoResponse::importe)
                 .containsExactly(new BigDecimal("-45.10"), new BigDecimal("20.00"));
+    }
+
+    @Test
+    void colVaciaDelanteConceptoYMovimientoYDosDivisas() {
+        LecturaCsvResponse r = leer("""
+                ,Últimos movimientos,,,,,,,,
+                ,,,,,,,,,
+                ,F.Valor,Fecha,Concepto,Movimiento,Importe,Divisa,Disponible,Divisa,Observaciones
+                ,01/12/2026,01/12/2026,Transferencia recibida,De ana pérez,75,EUR,120.53,EUR,
+                ,13/12/2026,14/12/2026,Pago con tarjeta,Panadería,-3.2,EUR,117.33,EUR,
+                """);
+        assertThat(r.avisos()).isEmpty();
+        assertThat(r.movimientos()).extracting(m -> m.fecha() + " " + m.importe() + " " + m.descripcion()).containsExactly(
+                "2026-12-01 75.00 Transferencia recibida · De ana pérez", "2026-12-14 -3.20 Pago con tarjeta · Panadería");
+    }
+
+    @Test
+    void elProductoDiceSiEsDeUnaHucha() {
+        LecturaCsvResponse r = leer("""
+                Tipo,Producto,Fecha de inicio,Fecha de finalización,Descripción,Importe,Comisión,Divisa,State,Saldo
+                Transferir,Actual,2026-12-01 09:00:00,2026-12-01 09:00:01,To Ana Pérez,-75.00,0.00,EUR,COMPLETADO,50.00
+                Transferir,Ahorros,2026-12-16 18:00:00,2026-12-16 18:00:00,Retirada del Pocket,-8.00,0.00,EUR,COMPLETADO,90.00
+                """);
+        assertThat(r.avisos()).isEmpty();
+        assertThat(r.movimientos()).extracting(MovimientoLeidoResponse::deHucha).containsExactly(false, true);
     }
 
     @Test

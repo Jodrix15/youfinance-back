@@ -16,9 +16,11 @@ public record ImportarMovimientosDTO(
 ) {
     /**
      * Lleva una sola cosa: categoría, la otra cuenta (transferencia) o una hucha de la
-     * cuenta (el dinero no sale de ella: entra o sale de lo apartado).
+     * cuenta, que ya existe o se crea en la misma importación, (el dinero no sale de ella: entra o sale de lo apartado).
      *
      * @param importe con signo: negativo es un gasto y positivo un ingreso.
+     * @param parejaId gasto o ingreso de la otra cuenta que era la otra mitad: deja su sitio a la transferencia.
+     * @param recordar esta descripción será siempre una transferencia con {@code otraCuentaId}.
      */
     public record Linea(
             @NotNull(message = "La fecha es obligatoria") LocalDate fecha,
@@ -26,7 +28,10 @@ public record ImportarMovimientosDTO(
             @Size(max = 255, message = "La descripción es demasiado larga") String descripcion,
             Long categoriaId,
             Long otraCuentaId,
-            Long huchaId
+            Long huchaId,
+            @Size(max = 80, message = "El nombre de la hucha es demasiado largo") String huchaNueva,
+            Long parejaId,
+            Boolean recordar
     ) {
     }
 }
