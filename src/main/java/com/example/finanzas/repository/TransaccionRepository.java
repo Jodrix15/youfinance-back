@@ -181,6 +181,14 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
     List<Object[]> ingresosCuentasInversionDesde(@Param("userId") UUID userId,
                                                  @Param("desde") LocalDate desde);
 
+    /** Dividendos e intereses cobrados en cada cuenta de inversión y día. */
+    @Query("select t.cuenta.id, t.fechaTransaccion, sum(t.importe) from TransaccionEntity t " +
+            "where t.user.id = :userId and t.fechaTransaccion is not null " +
+            "and t.cuenta.tipo = com.example.finanzas.model.enums.TipoCuentaEnum.INVERSION " +
+            "and t.tipoMovimiento = com.example.finanzas.model.enums.TipoMovimientoEnum.INGRESO " +
+            "group by t.cuenta.id, t.fechaTransaccion")
+    List<Object[]> ingresosDeInversionPorCuentaYDia(@Param("userId") UUID userId);
+
     /** Ingresos de una cuenta por año y mes desde una fecha (solo meses con datos). */
     @Query("select year(t.fechaTransaccion), month(t.fechaTransaccion), coalesce(sum(t.importe), 0) " +
             "from TransaccionEntity t " +

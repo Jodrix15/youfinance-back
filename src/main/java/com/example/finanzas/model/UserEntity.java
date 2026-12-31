@@ -67,6 +67,11 @@ public class UserEntity implements UserDetails {
     @com.fasterxml.jackson.annotation.JsonIgnore
     private String dashboardConfig;
 
+    /** Desde qué día se sabe lo que entra y sale de las inversiones. Null = desde la primera posición. */
+    @Column(name = "rendimiento_desde")
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.time.LocalDate rendimientoDesde;
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return List.of(new SimpleGrantedAuthority(role.name()));

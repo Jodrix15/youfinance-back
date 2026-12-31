@@ -245,6 +245,7 @@ class AislamientoTest extends ApiTestBase {
                 new Intento(put, "/api/inversion/{id}/cuenta", "{\"cuentaId\":null}", posicion),
                 new Intento(get, "/api/inversion/{id}/precios", null, posicion),
                 new Intento(post, "/api/inversion/{id}/operaciones", "{\"tipo\":\"COMPRA\",\"importe\":1}", posicion),
+                new Intento(put, "/api/inversion/{id}/clasificacion", "{\"divisa\":\"USD\"}", posicion),
                 new Intento(post, "/api/inversion/{id}/reparto",
                         "{\"tramos\":[{\"cuentaId\":%d,\"importe\":1}]}".formatted(broker), posicion),
                 new Intento(delete, "/api/inversion/{id}", null, posicion),
