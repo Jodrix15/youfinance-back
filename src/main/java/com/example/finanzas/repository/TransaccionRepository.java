@@ -4,8 +4,6 @@ import com.example.finanzas.model.CategoriaEntity;
 import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.enums.TipoCuentaEnum;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -16,7 +14,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-public interface TransaccionRepository extends JpaRepository<TransaccionEntity, Long>, InsercionEnLote {
+public interface TransaccionRepository extends JpaRepository<TransaccionEntity, Long>, InsercionEnLote, BusquedaMovimientos {
 
     List<TransaccionEntity> findByUserId(UUID userId);
 
@@ -84,83 +82,6 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
             "left join fetch t.cuentaContrapartida " +
             "where t.user.id = :userId")
     List<TransaccionEntity> findAllByUserIdFetch(@Param("userId") UUID userId);
-
-    /**
-     * Búsqueda paginada/filtrada. El texto :q llega ya en minúsculas y con %..%.
-     * Sin cuenta, cada transferencia sale una sola vez: solo su apunte de salida.
-     * El join con categoría es LEFT: las transferencias no tienen categoría y un
-     * inner join implícito las dejaría fuera del listado.
-     */
-    @Query("select t from TransaccionEntity t left join t.categoria c where t.user.id = :userId " +
-            "and (:tipo is null or t.tipoMovimiento = :tipo) " +
-            "and (t.cuenta.id = :cuentaId or (:cuentaId is null and (t.transferenciaId is null or t.importe < 0))) " +
-            "and (:categoriaId is null or c.id = :categoriaId) " +
-            "and (:anio is null or year(t.fechaTransaccion) = :anio) " +
-            "and (:mes is null or month(t.fechaTransaccion) = :mes) " +
-            "and (:q is null or lower(t.descripcion) like :q " +
-            "or lower(c.nombreCategoria) like :q)")
-    Page<TransaccionEntity> buscar(@Param("userId") UUID userId,
-                                   @Param("tipo") TipoMovimientoEnum tipo,
-                                   @Param("cuentaId") Long cuentaId,
-                                   @Param("categoriaId") Long categoriaId,
-                                   @Param("anio") Integer anio,
-                                   @Param("mes") Integer mes,
-                                   @Param("q") String q,
-                                   Pageable pageable);
-
-    /**
-     * Totales por tipo del conjunto filtrado (para los KPIs). Devuelve también
-     * la fila de TRANSFERENCIA; los consumidores la ignoran porque un traspaso
-     * no es ni ingreso ni gasto.
-     */
-    @Query("select t.tipoMovimiento, coalesce(sum(t.importe), 0) from TransaccionEntity t " +
-            "left join t.categoria c " +
-            "where t.user.id = :userId " +
-            "and (:tipo is null or t.tipoMovimiento = :tipo) " +
-            "and (:cuentaId is null or t.cuenta.id = :cuentaId) " +
-            "and (:categoriaId is null or c.id = :categoriaId) " +
-            "and (:anio is null or year(t.fechaTransaccion) = :anio) " +
-            "and (:mes is null or month(t.fechaTransaccion) = :mes) " +
-            "and (:q is null or lower(t.descripcion) like :q " +
-            "or lower(c.nombreCategoria) like :q) " +
-            "group by t.tipoMovimiento")
-    List<Object[]> resumenPorTipo(@Param("userId") UUID userId,
-                                  @Param("tipo") TipoMovimientoEnum tipo,
-                                  @Param("cuentaId") Long cuentaId,
-                                  @Param("categoriaId") Long categoriaId,
-                                  @Param("anio") Integer anio,
-                                  @Param("mes") Integer mes,
-                                  @Param("q") String q);
-
-    /**
-     * Por día del conjunto filtrado, entre dos fechas incluidas: número de
-     * movimientos e ingresos menos gastos (null si no hay ni unos ni otros).
-     * Cuenta las transferencias igual que {@link #buscar}.
-     */
-    @Query("select t.fechaTransaccion, count(t), " +
-            "sum(case when t.tipoMovimiento in (" +
-            "com.example.finanzas.model.enums.TipoMovimientoEnum.INGRESO, " +
-            "com.example.finanzas.model.enums.TipoMovimientoEnum.GASTO) then t.importe else null end) " +
-            "from TransaccionEntity t left join t.categoria c " +
-            "where t.user.id = :userId " +
-            "and t.fechaTransaccion between :desde and :hasta " +
-            "and (:tipo is null or t.tipoMovimiento = :tipo) " +
-            "and (t.cuenta.id = :cuentaId or (:cuentaId is null and (t.transferenciaId is null or t.importe < 0))) " +
-            "and (:categoriaId is null or c.id = :categoriaId) " +
-            "and (:anio is null or year(t.fechaTransaccion) = :anio) " +
-            "and (:mes is null or month(t.fechaTransaccion) = :mes) " +
-            "and (:q is null or lower(t.descripcion) like :q " +
-            "or lower(c.nombreCategoria) like :q) " +
-            "group by t.fechaTransaccion")
-    List<Object[]> totalesPorDia(@Param("userId") UUID userId,
-                                 @Param("tipo") TipoMovimientoEnum tipo,
-                                 @Param("cuentaId") Long cuentaId,
-                                 @Param("categoriaId") Long categoriaId,
-                                 @Param("anio") Integer anio,
-                                 @Param("mes") Integer mes,
-                                 @Param("q") String q,
-                                 @Param("desde") LocalDate desde,
-                                 @Param("hasta") LocalDate hasta);
 
     /**
      * Totales por mes y tipo de un año (flujo de caja del dashboard).
