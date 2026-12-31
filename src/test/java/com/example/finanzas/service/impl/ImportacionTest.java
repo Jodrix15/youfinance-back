@@ -33,7 +33,8 @@ class ImportacionTest extends ServiceTestBase {
     @BeforeEach
     void preparar() {
         user.setMoneda(com.example.finanzas.model.enums.MonedaEnum.EUR);
-        importacion = new ImportacionServiceImpl(cuentaService, recurrentePagoRepository);
+        importacion = new ImportacionServiceImpl(cuentaService, recurrentePagoRepository,
+                huchaMovimientoRepository, fondosHuchas);
     }
 
     private LecturaCsvResponse leer(String csv) {
@@ -41,7 +42,7 @@ class ImportacionTest extends ServiceTestBase {
     }
 
     private static Linea linea(String importe, Long categoriaId, Long otraCuentaId) {
-        return new Linea(FECHA, new BigDecimal(importe), "nota", categoriaId, otraCuentaId);
+        return new Linea(FECHA, new BigDecimal(importe), "nota", categoriaId, otraCuentaId, null);
     }
 
     private void importar(Linea... lineas) {

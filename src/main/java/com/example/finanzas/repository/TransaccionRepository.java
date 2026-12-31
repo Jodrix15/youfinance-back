@@ -76,10 +76,25 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
     @Query("select coalesce(sum(t.importe), 0) from TransaccionEntity t where t.cuenta.id = :cuentaId")
     BigDecimal sumaDeCuenta(@Param("cuentaId") Long cuentaId);
 
+    /** Lo gastado con cada hucha del usuario, en negativo. */
+    @Query("select t.hucha.id, sum(t.importe) from TransaccionEntity t " +
+            "where t.hucha.user.id = :userId group by t.hucha.id")
+    List<Object[]> gastadoPorHucha(@Param("userId") UUID userId);
+
+    @Query("select coalesce(sum(t.importe), 0) from TransaccionEntity t where t.hucha.id = :huchaId")
+    BigDecimal gastadoDeHucha(@Param("huchaId") Long huchaId);
+
+    @Query("select t from TransaccionEntity t left join fetch t.categoria where t.hucha.id = :huchaId")
+    List<TransaccionEntity> deHucha(@Param("huchaId") Long huchaId);
+
+    @Query("select t from TransaccionEntity t left join fetch t.categoria left join fetch t.cuentaContrapartida "
+            + "where t.cuenta.id = :cuentaId")
+    List<TransaccionEntity> deCuenta(@Param("cuentaId") Long cuentaId);
+
     /** Todas las transacciones del usuario en una sola consulta (evita el N+1). */
     @Query("select t from TransaccionEntity t " +
             "join fetch t.cuenta left join fetch t.categoria " +
-            "left join fetch t.cuentaContrapartida " +
+            "left join fetch t.cuentaContrapartida left join fetch t.hucha " +
             "where t.user.id = :userId")
     List<TransaccionEntity> findAllByUserIdFetch(@Param("userId") UUID userId);
 

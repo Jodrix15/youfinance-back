@@ -4,9 +4,12 @@ import com.example.finanzas.dto.cuenta.TransaccionDTO;
 import com.example.finanzas.dto.importacion.ImportarMovimientosDTO;
 import com.example.finanzas.dto.importacion.LecturaCsvResponse;
 import com.example.finanzas.dto.importacion.MovimientoLeidoResponse;
+import com.example.finanzas.model.HuchaEntity;
+import com.example.finanzas.model.HuchaMovimientoEntity;
 import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
+import com.example.finanzas.repository.HuchaMovimientoRepository;
 import com.example.finanzas.repository.RecurrentePagoRepository;
 import com.example.finanzas.service.CuentaService;
 import com.example.finanzas.service.CuentaService.NuevaTransaccion;
@@ -21,6 +24,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
+import java.util.Objects;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Set;
 
 @Service
@@ -35,6 +42,8 @@ public class ImportacionServiceImpl implements ImportacionService {
 
     private final CuentaService cuentaService;
     private final RecurrentePagoRepository pagoRepository;
+    private final HuchaMovimientoRepository huchaMovimientoRepository;
+    private final FondosHuchas fondosHuchas;
 
     @Override
     @Transactional(readOnly = true)
@@ -42,6 +51,7 @@ public class ImportacionServiceImpl implements ImportacionService {
         // Antes de leer nada: comprueba que la cuenta existe y es del usuario.
         List<TransaccionEntity> pendientes = new ArrayList<>(cuentaService.getAllTransacciones(cuentaId, user));
         Set<Long> pagosDeRecurrentes = pagoRepository.movimientosEnlazadosDeCuenta(cuentaId);
+        List<HuchaMovimientoEntity> deHuchas = new ArrayList<>(huchaMovimientoRepository.deExtracto(cuentaId));
         LectorCsv.Lectura lectura = LectorCsv.leer(archivo, user.getMoneda());
 
         // Dos pasadas: las coincidencias exactas eligen antes que las de fecha cercana.
@@ -50,7 +60,8 @@ public class ImportacionServiceImpl implements ImportacionService {
         for (int margen : new int[]{0, DIAS_MARGEN}) {
             for (int i = 0; i < repetido.length; i++) {
                 if (!repetido[i]) {
-                    repetido[i] = consumirCoincidencia(leidos.get(i), pendientes, pagosDeRecurrentes, margen);
+                    repetido[i] = consumirCoincidencia(leidos.get(i), pendientes, pagosDeRecurrentes, margen)
+                            || consumirDeHucha(leidos.get(i), deHuchas, margen);
                 }
             }
         }
@@ -80,26 +91,77 @@ public class ImportacionServiceImpl implements ImportacionService {
         return coincidencia != null && pendientes.remove(coincidencia);
     }
 
+    /** Lo que entra en una hucha sale en el extracto restando, y al revés. */
+    private static boolean consumirDeHucha(LectorCsv.Movimiento leido, List<HuchaMovimientoEntity> pendientes, int margen) {
+        return pendientes.stream()
+                .filter(m -> m.getImporte().negate().compareTo(leido.importe()) == 0)
+                .filter(m -> dias(m.getFecha(), leido.fecha()) <= margen)
+                .min(Comparator.comparingLong(m -> dias(m.getFecha(), leido.fecha())))
+                .map(pendientes::remove)
+                .orElse(false);
+    }
+
     private static long dias(TransaccionEntity t, LocalDate fecha) {
-        return Math.abs(ChronoUnit.DAYS.between(t.getFechaTransaccion(), fecha));
+        return dias(t.getFechaTransaccion(), fecha);
+    }
+
+    private static long dias(LocalDate una, LocalDate otra) {
+        return Math.abs(ChronoUnit.DAYS.between(una, otra));
     }
 
     @Override
     @Transactional
     public int importar(Long cuentaId, ImportarMovimientosDTO dto, UserEntity user) {
-        cuentaService.addTransacciones(
-                dto.movimientos().stream().map(linea -> convertir(cuentaId, linea)).toList(), user);
+        List<ImportarMovimientosDTO.Linea> deHuchas = dto.movimientos().stream().filter(l -> l.huchaId() != null).toList();
+        List<NuevaTransaccion> nuevas = dto.movimientos().stream()
+                .filter(l -> l.huchaId() == null).map(l -> convertir(cuentaId, l)).toList();
+        if (!nuevas.isEmpty()) {
+            cuentaService.addTransacciones(nuevas, user);
+        }
+        moverEntreHuchas(cuentaId, deHuchas, user);
         return dto.movimientos().size();
+    }
+
+    /**
+     * Una línea que va a una hucha o viene de ella no cambia el saldo de la cuenta:
+     * el dinero sigue dentro. Con cargo entra en la hucha; con abono, sale.
+     */
+    private void moverEntreHuchas(Long cuentaId, List<ImportarMovimientosDTO.Linea> lineas, UserEntity user) {
+        Map<Long, HuchaEntity> huchas = new HashMap<>();
+        Map<Long, BigDecimal> entra = new HashMap<>();
+        for (ImportarMovimientosDTO.Linea linea : lineas) {
+            exigirUnDestino(linea);
+            huchas.computeIfAbsent(linea.huchaId(), id -> fondosHuchas.cargarParaMover(id, cuentaId, user));
+            entra.merge(linea.huchaId(), linea.importe().negate(), BigDecimal::add);
+        }
+        // Con el total de cada hucha: en el archivo puede salir antes de haber entrado.
+        entra.forEach((id, total) -> {
+            if (total.signum() < 0) {
+                fondosHuchas.exigirQueHaya(huchas.get(id), total.negate());
+            }
+        });
+        huchaMovimientoRepository.saveAll(lineas.stream().map(linea -> {
+            HuchaMovimientoEntity m = new HuchaMovimientoEntity(huchas.get(linea.huchaId()), linea.fecha(),
+                    linea.importe().negate(), HuchaMovimientoEntity.Origen.IMPORTADO);
+            m.setDescripcion(linea.descripcion());
+            m.setEnPresupuesto(true);
+            return m;
+        }).toList());
+    }
+
+    private static void exigirUnDestino(ImportarMovimientosDTO.Linea linea) {
+        if (linea.importe().signum() == 0) {
+            throw new IllegalArgumentException("El importe no puede ser cero");
+        }
+        if (Stream.of(linea.categoriaId(), linea.otraCuentaId(), linea.huchaId()).filter(Objects::nonNull).count() != 1) {
+            throw new IllegalArgumentException(
+                    "Cada movimiento necesita una sola cosa: una categoría, la otra cuenta del traspaso o una hucha");
+        }
     }
 
     /** Las reglas de cuentas y categorías son las mismas que al apuntar a mano: las aplica CuentaService. */
     private static NuevaTransaccion convertir(Long cuentaId, ImportarMovimientosDTO.Linea linea) {
-        if (linea.importe().signum() == 0) {
-            throw new IllegalArgumentException("El importe no puede ser cero");
-        }
-        if ((linea.categoriaId() == null) == (linea.otraCuentaId() == null)) {
-            throw new IllegalArgumentException("Cada movimiento necesita una categoría o la otra cuenta del traspaso");
-        }
+        exigirUnDestino(linea);
         boolean entra = linea.importe().signum() > 0;
         BigDecimal magnitud = linea.importe().abs();
 

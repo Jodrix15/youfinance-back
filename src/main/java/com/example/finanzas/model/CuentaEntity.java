@@ -72,6 +72,10 @@ public class CuentaEntity {
     @Column(nullable = false)
     private boolean excluida;
 
+    /** Su dinero se ofrece para repartirlo en huchas. */
+    @Column(name = "para_huchas", nullable = false)
+    private boolean paraHuchas = true;
+
     /** Grupo creado por el usuario. Null = el grupo de su tipo. */
     @ManyToOne
     @JoinColumn(name = "grupo_id")

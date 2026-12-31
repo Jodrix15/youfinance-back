@@ -11,6 +11,7 @@ import java.time.LocalDate;
  * Transacción "global" (incluye el nombre de la cuenta) para el histórico.
  *
  * @param pagoDe recurrente que paga; null si no está enlazado con ninguno.
+ * @param huchaId hucha con la que se ha pagado; null si salió de lo libre.
  */
 public record MovimientoResponse(
         Long id,
@@ -25,7 +26,9 @@ public record MovimientoResponse(
         String transferenciaId,
         Long cuentaContrapartidaId,
         String cuentaContrapartidaNombre,
-        PagoDeResponse pagoDe
+        PagoDeResponse pagoDe,
+        Long huchaId,
+        String huchaNombre
 ) {
     public static MovimientoResponse from(TransaccionEntity t, PagoRecurrente pago) {
         return new MovimientoResponse(
@@ -41,7 +44,9 @@ public record MovimientoResponse(
                 t.getTransferenciaId(),
                 t.getCuentaContrapartida() != null ? t.getCuentaContrapartida().getId() : null,
                 t.getCuentaContrapartida() != null ? t.getCuentaContrapartida().getNombreCuenta() : null,
-                PagoDeResponse.from(pago)
+                PagoDeResponse.from(pago),
+                t.getHucha() != null ? t.getHucha().getId() : null,
+                t.getHucha() != null ? t.getHucha().getNombre() : null
         );
     }
 }

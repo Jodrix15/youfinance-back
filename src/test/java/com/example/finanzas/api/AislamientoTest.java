@@ -29,7 +29,7 @@ class AislamientoTest extends ApiTestBase {
             "/api/inversion", "/api/inversion/cuentas", "/api/transacciones/todas", "/api/cuenta/resumen",
             "/api/inversion/resumen", "/api/deuda/resumen", "/api/ingresos/resumen", "/api/ingresos/por-categoria",
             "/api/dashboard/resumen", "/api/dashboard/gastos-categoria",
-            "/api/patrimonio", "/api/patrimonio/evolucion");
+            "/api/patrimonio", "/api/patrimonio/evolucion", "/api/hucha");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
@@ -37,7 +37,7 @@ class AislamientoTest extends ApiTestBase {
 
     private Sesion ana;
     private Sesion luis;
-    private long cuenta, broker, gasto, ingreso, fondos, movimiento, deuda, recurrente, presupuesto, posicion, grupo;
+    private long cuenta, broker, gasto, ingreso, fondos, movimiento, deuda, recurrente, presupuesto, posicion, grupo, hucha, archivada, apunteHucha;
 
     private record Intento(HttpMethod metodo, String patron, String json, Object... ids) {
         String ruta() {
@@ -70,6 +70,12 @@ class AislamientoTest extends ApiTestBase {
         presupuesto = crear(ana, "/api/presupuesto", presupuestoJson(gasto));
         posicion = crear(ana, "/api/inversion", posicionJson(fondos, broker));
         grupo = crear(ana, "/api/patrimonio/grupos", "{\"nombre\":\"Viaje\",\"deDeudas\":false}");
+        Respuesta r = enviar(ana, HttpMethod.POST, "/api/hucha", huchasJson(cuenta));
+        assertThat(r.estado()).as(r.cuerpo()).isEqualTo(201);
+        hucha = r.<Integer>dato("$.huchas[0].id");
+        archivada = r.<Integer>dato("$.huchas[1].id");
+        apunteHucha = get(ana, "/api/hucha/" + hucha + "/actividad").<Integer>dato("$.apuntes[0].movimientoId");
+        enviar(ana, HttpMethod.POST, "/api/hucha/" + archivada + "/archivo", null);
     }
 
     @Test
@@ -156,6 +162,16 @@ class AislamientoTest extends ApiTestBase {
                     "{\"tipo\":\"GASTO\",\"grupos\":[%s]}".formatted(orden));
             assertThat(r.estado()).as(orden + " " + r.cuerpo()).isEqualTo(409);
         }
+        prohibido("/api/hucha", huchasJson(cuenta));
+        prohibido("/api/hucha/asignacion",
+                "{\"aHuchaId\":%d,\"importe\":1,\"fecha\":\"2026-01-10\",\"enPresupuesto\":true}".formatted(hucha));
+        prohibido("/api/hucha/asignacion",
+                "{\"desdeHuchaId\":%d,\"importe\":1,\"fecha\":\"2026-01-10\",\"enPresupuesto\":true}".formatted(hucha));
+        prohibido(suyos + "/transacciones",
+                movimientoJson("GASTO", suGasto).replace("}", ",\"huchaId\":%d}".formatted(hucha)));
+        prohibido(suyos + "/importacion",
+                "{\"movimientos\":[{\"fecha\":\"2026-01-10\",\"importe\":-5,\"huchaId\":%d}]}".formatted(hucha));
+        assertThat(enviar(luis, HttpMethod.PUT, "/api/hucha/orden", "{\"ids\":[%d]}".formatted(hucha)).estado()).isEqualTo(409);
         assertThat(get(luis, "/api/transacciones?categoriaId=" + gasto).<Integer>dato("$.totalElementos")).isZero();
         prohibido("/api/recurrente", recurrenteJson(gasto));
         long suRecurrente = crear(luis, "/api/recurrente", recurrenteJson(suGasto));
@@ -244,7 +260,15 @@ class AislamientoTest extends ApiTestBase {
                 new Intento(put, "/api/patrimonio/elementos/{clave}/valores",
                         "{\"meses\":[{\"mes\":\"2025-01\",\"valor\":1}]}", "c-" + broker),
                 new Intento(put, "/api/patrimonio/grupos/{id}", "{\"nombre\":\"Robado\",\"deDeudas\":false}", grupo),
-                new Intento(delete, "/api/patrimonio/grupos/{id}", null, grupo));
+                new Intento(delete, "/api/patrimonio/grupos/{id}", null, grupo),
+                new Intento(get, "/api/hucha/{id}/actividad", null, hucha),
+                new Intento(put, "/api/hucha/{id}", "{\"nombre\":\"Robada\",\"imagen\":\"viaje\",\"bajaAlGastar\":true}", hucha),
+                new Intento(delete, "/api/hucha/{id}", null, hucha),
+                new Intento(post, "/api/hucha/{id}/archivo", null, hucha),
+                new Intento(delete, "/api/hucha/{id}/archivo", null, archivada),
+                new Intento(delete, "/api/hucha/movimiento/{id}", null, apunteHucha),
+                new Intento(get, "/api/hucha/cuenta/{cuentaId}/movimientos", null, cuenta),
+                new Intento(put, "/api/hucha/cuenta/{cuentaId}", "{\"paraHuchas\":false}", cuenta));
     }
 
     /** Todas las rutas de los controladores de la app, como "GET /api/...". */
@@ -269,6 +293,12 @@ class AislamientoTest extends ApiTestBase {
 
     private static String cuentaJson(String nombre) {
         return "{\"nombreCuenta\":\"%s\",\"saldoInicial\":1000}".formatted(nombre);
+    }
+
+    private static String huchasJson(long cuenta) {
+        return """
+                {"huchas":[{"cuentaId":%1$d,"nombre":"Viaje","imagen":"viaje","guardado":10,"bajaAlGastar":false,"faltaEnElSaldo":false,"todaLaCuenta":false},
+                           {"cuentaId":%1$d,"nombre":"Vieja","imagen":"otra","guardado":0,"bajaAlGastar":false,"faltaEnElSaldo":false,"todaLaCuenta":false}]}""".formatted(cuenta);
     }
 
     private static String brokerJson() {

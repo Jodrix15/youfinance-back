@@ -47,6 +47,17 @@ Compila antes de dar un cambio por hecho.
 - Vender todo borra la posición. Una posición con cantidad solo se reparte entre cuentas, no en otros activos.
 - `transaccion.inversion_id` dice de qué posición es un dividendo o interés. Es opcional; al editar, null = no cambia y 0 = se quita.
 
+## Huchas (V19)
+- Una hucha es parte del saldo de UNA cuenta corriente. No cambia el saldo, el patrimonio, los ingresos ni los gastos. Libre = saldo − lo que hay en sus huchas; si sale negativo se avisa, no se corrige solo.
+- Lo que hay en una hucha no se guarda: es la suma de `hucha_movimiento` más los gastos con su `transaccion.hucha_id`. Todo pasa por `FondosHuchas`.
+- `hucha_movimiento` no es un movimiento de la cuenta: no sale en Movimientos ni en ningún total. Entre dos huchas son dos filas con el mismo `traspaso_id`, que se borran juntas.
+- Un gasto pagado con una hucha es un gasto normal que baja la hucha y no lo libre. Al cambiarlo de cuenta deja de ser de ella. Al borrar la hucha, el gasto sigue.
+- Al importar, una línea con `huchaId` mueve dinero dentro de la cuenta: con cargo entra en la hucha y con abono sale. La hucha la elige siempre el usuario.
+- `toda_la_cuenta` = la hucha es el saldo entero; esa cuenta no puede tener otras ni se asigna a mano.
+- El estado (adelantada, en riesgo…) compara lo que el usuario piensa apartar con lo que hace falta. No aparta nada solo ni es una previsión.
+- Una cuenta con huchas activas no se cierra, no se borra ni cambia de tipo.
+- `en_presupuesto` se guarda y se suma en «Este mes», pero Presupuestos todavía no lo usa.
+
 ## Patrimonio pasado (sección Cuentas)
 - Lo calcula `PatrimonioServiceImpl`. Un valor que no se sabe es null, nunca 0.
 - Dinero en cuentas: el saldo de hoy menos lo que se movió después. No se guarda.

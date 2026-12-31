@@ -15,6 +15,7 @@ import java.time.LocalDate;
  * @param cuentaId       solo al editar: cuenta a la que se cambia el movimiento. Null = se queda donde está.
  * @param inversionId    posición que ha dado este dividendo o interés; solo en ingresos de su cuenta de
  *                       inversión. Null = no cambia; 0 = se quita.
+ * @param huchaId        hucha de la misma cuenta con la que se paga un gasto. Null = no cambia; 0 = se quita.
  */
 public record TransaccionDTO(
         @NotNull(message = "El tipo de movimiento es obligatorio") TipoMovimientoEnum tipoMovimiento,
@@ -25,11 +26,12 @@ public record TransaccionDTO(
         String descripcion,
         @NotNull(message = "La fecha es obligatoria") LocalDate fecha,
         Long cuentaId,
-        Long inversionId
+        Long inversionId,
+        Long huchaId
 ) {
     public TransaccionDTO(TipoMovimientoEnum tipoMovimiento, Long categoriaId, Long cuentaDestinoId,
                           BigDecimal importe, String descripcion, LocalDate fecha, Long cuentaId) {
-        this(tipoMovimiento, categoriaId, cuentaDestinoId, importe, descripcion, fecha, cuentaId, null);
+        this(tipoMovimiento, categoriaId, cuentaDestinoId, importe, descripcion, fecha, cuentaId, null, null);
     }
 
     public TransaccionDTO(TipoMovimientoEnum tipoMovimiento, Long categoriaId, Long cuentaDestinoId,
