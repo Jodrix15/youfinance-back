@@ -56,6 +56,7 @@ public class InversionServiceImpl implements InversionService {
     private final CategoriaRepository categoriaRepository;
     private final TransaccionRepository transaccionRepository;
     private final CuentaService cuentaService;
+    private final HistorialInversiones historial;
 
     public InversionEntity getInversionById(Long id, UserEntity user){
         InversionEntity inversion = repository.findById(id)
@@ -78,7 +79,7 @@ public class InversionServiceImpl implements InversionService {
         inversion.setCapitalTotal(inversionDTO.capitalTotal());
 
         CuentaEntity cuenta = inversionDTO.cuentaId() != null
-                ? cargarCuentaInversion(inversionDTO.cuentaId(), user)
+                ? cargarCuentaAbierta(inversionDTO.cuentaId(), user)
                 : null;
         inversion.setCuenta(cuenta);
 
@@ -87,9 +88,10 @@ public class InversionServiceImpl implements InversionService {
             InversionEntity guardada = repository.save(inversion);
             registrarApunte(user, cuenta, guardada, inversionDTO.capitalAportado().negate(),
                     "Aportación a " + guardada.getNombreVisible(), LocalDate.now());
+            historial.registrarHoy(user);
             return guardada;
         }
-        return repository.save(inversion);
+        return guardarYApuntar(inversion, user);
     }
 
     @Transactional
@@ -122,13 +124,14 @@ public class InversionServiceImpl implements InversionService {
             inversion.setCapitalTotal(dto.valorActual());
         }
 
-        return repository.save(inversion);
+        return guardarYApuntar(inversion, user);
     }
 
+    @Transactional
     public InversionEntity asignarCuenta(Long id, Long cuentaId, UserEntity user) {
         InversionEntity inversion = getInversionById(id, user);
-        inversion.setCuenta(cuentaId != null ? cargarCuentaInversion(cuentaId, user) : null);
-        return repository.save(inversion);
+        inversion.setCuenta(cuentaId != null ? cargarCuentaAbierta(cuentaId, user) : null);
+        return guardarYApuntar(inversion, user);
     }
 
     /**
@@ -155,7 +158,7 @@ public class InversionServiceImpl implements InversionService {
         BigDecimal suma = BigDecimal.ZERO;
         List<CuentaEntity> cuentas = new ArrayList<>();
         for (RepartirInversionDTO.Tramo tramo : tramos) {
-            cuentas.add(cargadas.computeIfAbsent(tramo.cuentaId(), cid -> cargarCuentaInversion(cid, user)));
+            cuentas.add(cargadas.computeIfAbsent(tramo.cuentaId(), cid -> cargarCuentaAbierta(cid, user)));
             suma = suma.add(tramo.importe());
         }
         if (suma.compareTo(total) > 0) {
@@ -240,11 +243,13 @@ public class InversionServiceImpl implements InversionService {
         if (!originalMovida && restoTotal.signum() == 0) {
             // Todo se ha sumado a posiciones existentes: la original queda vacía.
             repository.delete(original);
+            historial.registrarHoy(user);
             return resultado;
         }
         original.setCapitalTotal(restoTotal);
         original.setCapitalAportado(restoAportado.max(BigDecimal.ZERO));
         resultado.add(repository.save(original));
+        historial.registrarHoy(user);
         return resultado;
     }
 
@@ -262,15 +267,17 @@ public class InversionServiceImpl implements InversionService {
      * ventas) se conservan: el dinero se movió de verdad y borrarlos alteraría
      * el efectivo de la cuenta.
      */
+    @Transactional
     public void remove(Long id, UserEntity user) {
         repository.delete(getInversionById(id, user));
+        historial.registrarHoy(user);
     }
 
     // ── Cuentas de inversión ────────────────────────────────────────────────
 
     public List<CuentaInversionResponse> getCuentasInversion(UserEntity user) {
         List<CuentaEntity> cuentas = cuentaService.getAllCuentas(user).stream()
-                .filter(CuentaEntity::esDeInversion)
+                .filter(c -> c.esDeInversion() && c.getCerradaEl() == null)
                 .toList();
         Map<Long, List<InversionEntity>> porCuenta = getAllInversiones(user).stream()
                 .filter(i -> i.getCuenta() != null)
@@ -335,6 +342,8 @@ public class InversionServiceImpl implements InversionService {
             inversion.setCapitalAportado(inversion.getCapitalAportado().subtract(aportadoVendido));
             inversion.setCapitalTotal(inversion.getCapitalTotal().subtract(importe));
             repository.save(inversion);
+            historial.desplazar(user, cuenta, dto.fecha(), importe.negate());
+            historial.registrarHoy(user);
             registrarApunte(user, cuenta, inversion, importe,
                     "Venta de " + inversion.getNombreVisible(), dto.fecha());
         } else {
@@ -355,6 +364,19 @@ public class InversionServiceImpl implements InversionService {
         return getAllInversiones(user).stream()
                 .map(InversionEntity::getCapitalTotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    public BigDecimal getImporteEnPatrimonio(UserEntity user) {
+        return enPatrimonio(user).stream()
+                .map(InversionEntity::getCapitalTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /** Todas menos las que están en cuentas que el usuario ha sacado del patrimonio. */
+    private List<InversionEntity> enPatrimonio(UserEntity user) {
+        return getAllInversiones(user).stream()
+                .filter(i -> i.getCuenta() == null || !i.getCuenta().isExcluida())
+                .toList();
     }
 
     public BigDecimal getCapitalAportadoTotal(UserEntity user) {
@@ -399,8 +421,17 @@ public class InversionServiceImpl implements InversionService {
     }
 
     public List<DistribucionCategoriaResponse> getDistribucionPorCategoria(UserEntity user) {
-        List<InversionEntity> inversiones = getAllInversiones(user);
-        BigDecimal total = getImporteTotal(user);
+        return distribucion(getAllInversiones(user));
+    }
+
+    public List<DistribucionCategoriaResponse> getDistribucionEnPatrimonio(UserEntity user) {
+        return distribucion(enPatrimonio(user));
+    }
+
+    private static List<DistribucionCategoriaResponse> distribucion(List<InversionEntity> inversiones) {
+        BigDecimal total = inversiones.stream()
+                .map(InversionEntity::getCapitalTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         return inversiones.stream()
                 .collect(Collectors.groupingBy(inversion -> inversion.getCategoria().getId()))
@@ -426,6 +457,12 @@ public class InversionServiceImpl implements InversionService {
     }
 
     // ── Apoyo ───────────────────────────────────────────────────────────────
+
+    private InversionEntity guardarYApuntar(InversionEntity inversion, UserEntity user) {
+        InversionEntity guardada = repository.save(inversion);
+        historial.registrarHoy(user);
+        return guardada;
+    }
 
     private CuentaInversionResponse resumenCuenta(CuentaEntity cuenta, List<InversionEntity> posiciones,
                                                   BigDecimal rendimientos12m) {
@@ -475,6 +512,15 @@ public class InversionServiceImpl implements InversionService {
         CuentaEntity cuenta = cuentaService.getCuenta(cuentaId, user);
         if (!cuenta.esDeInversion()) {
             throw new IllegalArgumentException("La cuenta \"" + cuenta.getNombreCuenta() + "\" no es de inversión");
+        }
+        return cuenta;
+    }
+
+    /** Una cuenta cerrada no admite posiciones nuevas. */
+    private CuentaEntity cargarCuentaAbierta(Long cuentaId, UserEntity user) {
+        CuentaEntity cuenta = cargarCuentaInversion(cuentaId, user);
+        if (cuenta.getCerradaEl() != null) {
+            throw new IllegalStateException("La cuenta " + cuenta.getNombreCuenta() + " está cerrada");
         }
         return cuenta;
     }

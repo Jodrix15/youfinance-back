@@ -3,6 +3,7 @@ package com.example.finanzas.service;
 import com.example.finanzas.dto.Deuda.DeudaDTO;
 import com.example.finanzas.dto.Deuda.PagoDeudaDTO;
 import com.example.finanzas.dto.Deuda.ResumenDeudaResponse;
+import com.example.finanzas.model.DeudaCambioEntity;
 import com.example.finanzas.model.DeudaEntity;
 import com.example.finanzas.model.UserEntity;
 
@@ -24,6 +25,9 @@ public interface DeudaService {
      * el importe a lo pagado, todo o nada. No puede superar lo pendiente.
      */
     DeudaEntity pagar(Long id, PagoDeudaDTO pago, UserEntity user);
+
+    /** Pagos y ajustes de una deuda, del más reciente al más antiguo. */
+    List<DeudaCambioEntity> getCambios(Long id, UserEntity user);
 
     BigDecimal getImporteTotal(UserEntity user);
 

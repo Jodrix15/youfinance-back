@@ -40,6 +40,12 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
             "group by t.cuenta.id")
     List<Object[]> sumaPorCuenta(@Param("userId") UUID userId);
 
+    /** Suma con signo de cada cuenta y día: con ella se calcula el saldo de cualquier día pasado. */
+    @Query("select t.cuenta.id, t.fechaTransaccion, sum(t.importe) from TransaccionEntity t " +
+            "where t.cuenta.user.id = :userId and t.fechaTransaccion is not null " +
+            "group by t.cuenta.id, t.fechaTransaccion")
+    List<Object[]> sumaPorCuentaYDia(@Param("userId") UUID userId);
+
     /** Suma con signo de los movimientos de una sola cuenta. */
     @Query("select coalesce(sum(t.importe), 0) from TransaccionEntity t where t.cuenta.id = :cuentaId")
     BigDecimal sumaDeCuenta(@Param("cuentaId") Long cuentaId);

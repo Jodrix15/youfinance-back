@@ -1,5 +1,6 @@
 package com.example.finanzas.controller;
 
+import com.example.finanzas.dto.Deuda.DeudaCambioResponse;
 import com.example.finanzas.dto.Deuda.DeudaDTO;
 import com.example.finanzas.dto.Deuda.DeudaDTOResponse;
 import com.example.finanzas.dto.Deuda.PagoDeudaDTO;
@@ -53,6 +54,13 @@ public class DeudaController {
                                                    @Valid @RequestBody DeudaDTO deudaDTO,
                                                    @AuthenticationPrincipal UserEntity user){
         return ResponseEntity.ok(DeudaDTOResponse.from(service.update(id, deudaDTO, user)));
+    }
+
+    /** Pagos y ajustes, del más reciente al más antiguo. */
+    @GetMapping("/{id}/cambios")
+    public ResponseEntity<List<DeudaCambioResponse>> getCambios(@PathVariable Long id,
+                                                                @AuthenticationPrincipal UserEntity user) {
+        return ResponseEntity.ok(service.getCambios(id, user).stream().map(DeudaCambioResponse::from).toList());
     }
 
     /** Paga la deuda desde una cuenta: gasto en la cuenta + importe a lo pagado. */

@@ -5,6 +5,7 @@ import com.example.finanzas.model.enums.PlataformaInversionEnum;
 import com.example.finanzas.model.enums.TipoCuentaEnum;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * @param saldoInicial saldo de partida que introdujo el usuario al crear la cuenta.
@@ -20,7 +21,8 @@ public record CuentaResponse(
         PlataformaInversionEnum plataforma,
         String color,
         Long cuentaVinculadaId,
-        String cuentaVinculadaNombre
+        String cuentaVinculadaNombre,
+        LocalDate cerradaEl
 ) {
     public static CuentaResponse from(CuentaEntity cuenta) {
         CuentaEntity vinculada = cuenta.getCuentaVinculada();
@@ -33,7 +35,8 @@ public record CuentaResponse(
                 cuenta.getPlataforma(),
                 cuenta.getColor(),
                 vinculada != null ? vinculada.getId() : null,
-                vinculada != null ? vinculada.getNombreCuenta() : null
+                vinculada != null ? vinculada.getNombreCuenta() : null,
+                cuenta.getCerradaEl()
         );
     }
 }

@@ -38,7 +38,7 @@ API REST de **YouFinance**, una aplicación de finanzas personales: cuentas, mov
 | Dashboard | Patrimonio neto, flujo de caja, gastos por categoría y evolución histórica |
 | Logros | Hitos que el usuario desbloquea al usar la app |
 
-Una tarea programada guarda cada cierto tiempo una foto del patrimonio para poder ver su evolución.
+El patrimonio de cualquier día pasado se calcula con los movimientos, el historial de valores de las inversiones y los pagos de las deudas.
 
 ## Tecnologías
 

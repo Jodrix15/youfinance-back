@@ -28,7 +28,8 @@ class AislamientoTest extends ApiTestBase {
             "/api/cuenta", "/api/categoria", "/api/deuda", "/api/recurrente", "/api/presupuesto",
             "/api/inversion", "/api/inversion/cuentas", "/api/transacciones/todas", "/api/cuenta/resumen",
             "/api/inversion/resumen", "/api/deuda/resumen", "/api/ingresos/resumen", "/api/ingresos/por-categoria",
-            "/api/dashboard/resumen", "/api/dashboard/gastos-categoria");
+            "/api/dashboard/resumen", "/api/dashboard/gastos-categoria",
+            "/api/patrimonio", "/api/patrimonio/evolucion");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
@@ -36,7 +37,7 @@ class AislamientoTest extends ApiTestBase {
 
     private Sesion ana;
     private Sesion luis;
-    private long cuenta, broker, gasto, ingreso, fondos, movimiento, deuda, recurrente, presupuesto, posicion;
+    private long cuenta, broker, gasto, ingreso, fondos, movimiento, deuda, recurrente, presupuesto, posicion, grupo;
 
     private record Intento(HttpMethod metodo, String patron, String json, Object... ids) {
         String ruta() {
@@ -67,6 +68,7 @@ class AislamientoTest extends ApiTestBase {
         recurrente = crear(ana, "/api/recurrente", recurrenteJson(gasto));
         presupuesto = crear(ana, "/api/presupuesto", presupuestoJson(gasto));
         posicion = crear(ana, "/api/inversion", posicionJson(fondos, broker));
+        grupo = crear(ana, "/api/patrimonio/grupos", "{\"nombre\":\"Viaje\",\"deDeudas\":false}");
     }
 
     @Test
@@ -150,6 +152,10 @@ class AislamientoTest extends ApiTestBase {
         prohibido("/api/inversion/cuentas/" + suBroker + "/retirada", retiradaJson(posicion, suCuenta));
         prohibido("/api/cuenta", """
                 {"nombreCuenta":"B","saldoInicial":0,"tipo":"INVERSION","cuentaVinculadaId":%d}""".formatted(cuenta));
+        prohibido("/api/cuenta/" + suCuenta + "/cierre", "{\"cuentaDestinoId\":%d}".formatted(cuenta));
+        Respuesta aGrupoAjeno = enviar(luis, HttpMethod.PATCH, "/api/patrimonio/elementos/c-" + suCuenta,
+                "{\"grupoId\":%d}".formatted(grupo));
+        assertThat(aGrupoAjeno.estado()).as(aGrupoAjeno.cuerpo()).isIn(403, 404);
         assertThat(fotoDeAna()).isEqualTo(antes);
     }
 
@@ -196,7 +202,17 @@ class AislamientoTest extends ApiTestBase {
                 new Intento(delete, "/api/inversion/{id}", null, posicion),
                 new Intento(get, "/api/inversion/cuentas/{cuentaId}", null, broker),
                 new Intento(get, "/api/inversion/cuentas/{cuentaId}/rendimientos", null, broker),
-                new Intento(post, "/api/inversion/cuentas/{cuentaId}/retirada", retiradaJson(null, cuenta), broker));
+                new Intento(post, "/api/inversion/cuentas/{cuentaId}/retirada", retiradaJson(null, cuenta), broker),
+                new Intento(post, "/api/cuenta/{id}/cierre", "{}", cuenta),
+                new Intento(delete, "/api/cuenta/{id}/cierre", null, cuenta),
+                new Intento(get, "/api/deuda/{id}/cambios", null, deuda),
+                new Intento(HttpMethod.PATCH, "/api/patrimonio/elementos/{clave}", "{\"nombre\":\"Robada\"}", "c-" + cuenta),
+                new Intento(HttpMethod.PATCH, "/api/patrimonio/elementos/{clave}", "{\"oculta\":true}", "d-" + deuda),
+                new Intento(get, "/api/patrimonio/elementos/{clave}/valores", null, "c-" + broker),
+                new Intento(put, "/api/patrimonio/elementos/{clave}/valores",
+                        "{\"meses\":[{\"mes\":\"2025-01\",\"valor\":1}]}", "c-" + broker),
+                new Intento(put, "/api/patrimonio/grupos/{id}", "{\"nombre\":\"Robado\",\"deDeudas\":false}", grupo),
+                new Intento(delete, "/api/patrimonio/grupos/{id}", null, grupo));
     }
 
     /** Todas las rutas de los controladores de la app, como "GET /api/...". */

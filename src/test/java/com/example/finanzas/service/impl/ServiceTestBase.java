@@ -37,8 +37,9 @@ abstract class ServiceTestBase {
     final TransaccionRepository transaccionRepository = mock(TransaccionRepository.class);
     final CategoriaRepository categoriaRepository = mock(CategoriaRepository.class);
     final InversionRepository inversionRepository = mock(InversionRepository.class);
+    final HistorialInversiones historial = mock(HistorialInversiones.class);
     final CuentaServiceImpl cuentaService = new CuentaServiceImpl(
-            cuentaRepository, transaccionRepository, categoriaRepository, inversionRepository);
+            cuentaRepository, transaccionRepository, categoriaRepository, inversionRepository, historial);
 
     final Map<Long, TransaccionEntity> apuntes = new LinkedHashMap<>();
     private long siguienteId = 100;

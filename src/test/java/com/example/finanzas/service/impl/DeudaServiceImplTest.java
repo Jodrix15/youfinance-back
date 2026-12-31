@@ -6,6 +6,7 @@ import com.example.finanzas.model.DeudaEntity;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.model.enums.FrecuenciaEnum;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
+import com.example.finanzas.repository.DeudaCambioRepository;
 import com.example.finanzas.repository.DeudaRepository;
 import com.example.finanzas.service.CuentaService;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,7 @@ class DeudaServiceImplTest {
 
     @Mock private DeudaRepository repository;
     @Mock private CuentaService cuentaService;
+    @Mock private DeudaCambioRepository cambioRepository;
     @InjectMocks private DeudaServiceImpl service;
 
     private final UserEntity user = UserEntity.builder().id(UUID.randomUUID()).username("ana").build();

@@ -47,14 +47,14 @@ public class DashboardServiceImpl implements DashboardService {
     @Override
     public BigDecimal getPatrimonioNeto(UserEntity user) {
         return cuentaService.getImporteTotal(user)
-                .add(inversionService.getImporteTotal(user))
+                .add(inversionService.getImporteEnPatrimonio(user))
                 .subtract(deudaService.getPendienteTotal(user));
     }
 
     @Override
     public ResumenDashboardResponse getResumen(UserEntity user) {
         BigDecimal cuentas = cuentaService.getImporteTotal(user);
-        BigDecimal inversiones = inversionService.getImporteTotal(user);
+        BigDecimal inversiones = inversionService.getImporteEnPatrimonio(user);
         BigDecimal deudas = deudaService.getPendienteTotal(user);
         YearMonth proximo = YearMonth.now().plusMonths(1);
         BigDecimal gastoFijo = getGastosFijosMes(user, proximo.getYear(), proximo.getMonthValue()).total();
@@ -65,7 +65,7 @@ public class DashboardServiceImpl implements DashboardService {
     @Override
     public List<DistribucionPatrimonioResponse> getDistribucionPatrimonio(UserEntity user) {
         BigDecimal totalCuentas = cuentaService.getImporteTotal(user);
-        List<DistribucionCategoriaResponse> inversiones = inversionService.getDistribucionPorCategoria(user);
+        List<DistribucionCategoriaResponse> inversiones = inversionService.getDistribucionEnPatrimonio(user);
 
         BigDecimal totalInversiones = inversiones.stream()
                 .map(DistribucionCategoriaResponse::capitalTotal)
@@ -98,7 +98,7 @@ public class DashboardServiceImpl implements DashboardService {
     @Transactional
     public void capturarSnapshot(UserEntity user) {
         BigDecimal cuentas = cuentaService.getImporteTotal(user);
-        BigDecimal inversiones = inversionService.getImporteTotal(user);
+        BigDecimal inversiones = inversionService.getImporteEnPatrimonio(user);
         BigDecimal deudas = deudaService.getPendienteTotal(user);
         BigDecimal patrimonio = cuentas.add(inversiones).subtract(deudas);
 

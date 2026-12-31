@@ -1,5 +1,6 @@
 package com.example.finanzas.controller;
 
+import com.example.finanzas.dto.cuenta.CerrarCuentaDTO;
 import com.example.finanzas.dto.cuenta.CuentaDTO;
 import com.example.finanzas.dto.cuenta.CuentaResponse;
 import com.example.finanzas.dto.cuenta.ResumenCuentaResponse;
@@ -64,6 +65,19 @@ public class CuentaController {
                                              @AuthenticationPrincipal UserEntity user) {
         service.deleteCuenta(id, user);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/cierre")
+    public ResponseEntity<CuentaResponse> cerrar(@PathVariable Long id,
+                                                 @RequestBody CerrarCuentaDTO dto,
+                                                 @AuthenticationPrincipal UserEntity user) {
+        return ResponseEntity.ok(CuentaResponse.from(service.cerrar(id, dto.cuentaDestinoId(), user)));
+    }
+
+    @DeleteMapping("/{id}/cierre")
+    public ResponseEntity<CuentaResponse> reabrir(@PathVariable Long id,
+                                                  @AuthenticationPrincipal UserEntity user) {
+        return ResponseEntity.ok(CuentaResponse.from(service.reabrir(id, user)));
     }
 
     @GetMapping("/{id}/transacciones")

@@ -25,6 +25,11 @@ public interface CuentaService {
 
     CuentaEntity updateCuenta(Long id, CuentaDTO cuentaDTO, UserEntity user);
 
+    /** Cierra la cuenta y pasa lo que quede a {@code destinoId} (obligatorio si el saldo no es 0). */
+    CuentaEntity cerrar(Long id, Long destinoId, UserEntity user);
+
+    CuentaEntity reabrir(Long id, UserEntity user);
+
     void deleteCuenta(Long id, UserEntity user);
 
     List<TransaccionEntity> getAllTransacciones(Long cuentaId, UserEntity user);

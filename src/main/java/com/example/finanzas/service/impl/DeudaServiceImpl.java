@@ -10,7 +10,11 @@ import com.example.finanzas.model.DeudaEntity;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.model.enums.FrecuenciaEnum;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
+import com.example.finanzas.repository.DeudaCambioRepository;
 import com.example.finanzas.repository.DeudaRepository;
+import com.example.finanzas.model.DeudaCambioEntity;
+import com.example.finanzas.model.TransaccionEntity;
+import com.example.finanzas.model.enums.TipoCambioDeudaEnum;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
@@ -20,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -28,6 +33,7 @@ public class DeudaServiceImpl implements DeudaService {
 
     private final DeudaRepository repository;
     private final CuentaService cuentaService;
+    private final DeudaCambioRepository cambioRepository;
 
     public DeudaEntity getDeuda(Long id, UserEntity user) {
         DeudaEntity deuda = repository.findById(id)
@@ -59,6 +65,9 @@ public class DeudaServiceImpl implements DeudaService {
     public BigDecimal getPendienteTotal(UserEntity user) {
         BigDecimal pendiente = BigDecimal.ZERO;
         for (DeudaEntity deuda : getAllDeudas(user)) {
+            if (deuda.isExcluida()) {
+                continue;
+            }
             BigDecimal p = deuda.getCantidadPendiente();
             if (p != null) {
                 pendiente = pendiente.add(p);
@@ -132,10 +141,17 @@ public class DeudaServiceImpl implements DeudaService {
                 + (vencimiento.getMonthValue() - hoy.getMonthValue());
     }
 
+    @Transactional
     public DeudaEntity update(Long id, DeudaDTO deudaDTO, UserEntity user){
         DeudaEntity deuda = getDeuda(id, user);
+        BigDecimal antes = pendiente(deuda);
         aplicarDTO(deuda, deudaDTO);
-        return repository.save(deuda);
+        DeudaEntity guardada = repository.save(deuda);
+        BigDecimal cambio = pendiente(deuda).subtract(antes);
+        if (cambio.signum() != 0) {
+            apuntarCambio(deuda, TipoCambioDeudaEnum.AJUSTE, LocalDate.now(), cambio, null);
+        }
+        return guardada;
     }
 
     @Override
@@ -149,11 +165,38 @@ public class DeudaServiceImpl implements DeudaService {
         }
         // CuentaService comprueba que la cuenta y la categoría son del usuario y
         // que la cuenta admite gastos; si algo falla, no se toca la deuda.
-        cuentaService.addTransaccionToCuenta(pago.cuentaId(), new TransaccionDTO(
+        TransaccionEntity gasto = cuentaService.addTransaccionToCuenta(pago.cuentaId(), new TransaccionDTO(
                 TipoMovimientoEnum.GASTO, pago.categoriaId(), null, pago.importe(),
                 "Pago de " + deuda.getNombreDeuda(), pago.fecha()), user);
         deuda.setCantidadPagada(deuda.getCantidadPagada().add(pago.importe()));
-        return repository.save(deuda);
+        DeudaEntity guardada = repository.save(deuda);
+        apuntarCambio(deuda, TipoCambioDeudaEnum.PAGO, pago.fecha(), pago.importe().negate(), gasto);
+        return guardada;
+    }
+
+    @Override
+    public List<DeudaCambioEntity> getCambios(Long id, UserEntity user) {
+        getDeuda(id, user);
+        return cambioRepository.findByDeudaId(id).stream()
+                .sorted(Comparator.comparing(DeudaCambioEntity::getFechaReal)
+                        .thenComparing(DeudaCambioEntity::getId).reversed())
+                .toList();
+    }
+
+    private void apuntarCambio(DeudaEntity deuda, TipoCambioDeudaEnum tipo, LocalDate fecha,
+                               BigDecimal importe, TransaccionEntity gasto) {
+        DeudaCambioEntity cambio = new DeudaCambioEntity();
+        cambio.setDeuda(deuda);
+        cambio.setTipo(tipo);
+        cambio.setFecha(fecha);
+        cambio.setImporte(importe);
+        cambio.setTransaccion(gasto);
+        cambioRepository.save(cambio);
+    }
+
+    private static BigDecimal pendiente(DeudaEntity deuda) {
+        BigDecimal p = deuda.getCantidadPendiente();
+        return p != null ? p : BigDecimal.ZERO;
     }
 
     public void remove(Long id, UserEntity user) {
