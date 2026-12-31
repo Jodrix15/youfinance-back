@@ -33,7 +33,7 @@ class ImportacionTest extends ServiceTestBase {
     @BeforeEach
     void preparar() {
         user.setMoneda(com.example.finanzas.model.enums.MonedaEnum.EUR);
-        importacion = new ImportacionServiceImpl(cuentaService);
+        importacion = new ImportacionServiceImpl(cuentaService, recurrentePagoRepository);
     }
 
     private LecturaCsvResponse leer(String csv) {

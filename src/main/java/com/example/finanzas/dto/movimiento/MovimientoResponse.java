@@ -1,12 +1,17 @@
 package com.example.finanzas.dto.movimiento;
 
+import com.example.finanzas.model.Gastos.PagoRecurrente;
 import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/** Transacción "global" (incluye el nombre de la cuenta) para el histórico. */
+/**
+ * Transacción "global" (incluye el nombre de la cuenta) para el histórico.
+ *
+ * @param pagoDe recurrente que paga; null si no está enlazado con ninguno.
+ */
 public record MovimientoResponse(
         Long id,
         Long cuentaId,
@@ -19,9 +24,10 @@ public record MovimientoResponse(
         LocalDate fechaTransaccion,
         String transferenciaId,
         Long cuentaContrapartidaId,
-        String cuentaContrapartidaNombre
+        String cuentaContrapartidaNombre,
+        PagoDeResponse pagoDe
 ) {
-    public static MovimientoResponse from(TransaccionEntity t) {
+    public static MovimientoResponse from(TransaccionEntity t, PagoRecurrente pago) {
         return new MovimientoResponse(
                 t.getId(),
                 t.getCuenta() != null ? t.getCuenta().getId() : null,
@@ -34,7 +40,8 @@ public record MovimientoResponse(
                 t.getFechaTransaccion(),
                 t.getTransferenciaId(),
                 t.getCuentaContrapartida() != null ? t.getCuentaContrapartida().getId() : null,
-                t.getCuentaContrapartida() != null ? t.getCuentaContrapartida().getNombreCuenta() : null
+                t.getCuentaContrapartida() != null ? t.getCuentaContrapartida().getNombreCuenta() : null,
+                PagoDeResponse.from(pago)
         );
     }
 }

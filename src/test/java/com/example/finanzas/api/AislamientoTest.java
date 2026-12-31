@@ -158,6 +158,12 @@ class AislamientoTest extends ApiTestBase {
         }
         assertThat(get(luis, "/api/transacciones?categoriaId=" + gasto).<Integer>dato("$.totalElementos")).isZero();
         prohibido("/api/recurrente", recurrenteJson(gasto));
+        long suRecurrente = crear(luis, "/api/recurrente", recurrenteJson(suGasto));
+        prohibido("/api/recurrente/" + suRecurrente + "/pagos",
+                "{\"mes\":\"2026-01\",\"cuentaId\":%d,\"importe\":1,\"fecha\":\"2026-01-10\"}".formatted(cuenta));
+        Respuesta enlace = enviar(luis, HttpMethod.PUT, "/api/recurrente/" + suRecurrente + "/pagos/2026-01",
+                "{\"transaccionId\":%d}".formatted(movimiento));
+        assertThat(enlace.estado()).as(enlace.cuerpo()).isEqualTo(403);
         prohibido("/api/presupuesto", presupuestoJson(gasto));
         prohibido("/api/inversion", posicionJson(fondos, suBroker));
         prohibido("/api/deuda/" + suDeuda + "/pago", pagoJson(cuenta, suGasto));
@@ -208,6 +214,12 @@ class AislamientoTest extends ApiTestBase {
                          "fechaPrimerPago":"2026-01-01","active":false}""".formatted(gasto), recurrente),
                 new Intento(HttpMethod.PATCH, "/api/recurrente/{id}/precio",
                         "{\"importe\":1,\"fechaVariacionImporte\":\"2026-02-01\"}", recurrente),
+                new Intento(get, "/api/recurrente/{id}/pagos/{mes}/candidatos", null, recurrente, "2026-01"),
+                new Intento(post, "/api/recurrente/{id}/pagos",
+                        "{\"mes\":\"2026-01\",\"cuentaId\":%d,\"importe\":1,\"fecha\":\"2026-01-10\"}".formatted(cuenta), recurrente),
+                new Intento(put, "/api/recurrente/{id}/pagos/{mes}",
+                        "{\"transaccionId\":%d}".formatted(movimiento), recurrente, "2026-01"),
+                new Intento(delete, "/api/recurrente/{id}/pagos/{mes}", null, recurrente, "2026-01"),
                 new Intento(delete, "/api/recurrente/{id}", null, recurrente),
                 new Intento(get, "/api/presupuesto/{id}", null, presupuesto),
                 new Intento(put, "/api/presupuesto/{id}", presupuestoJson(gasto), presupuesto),

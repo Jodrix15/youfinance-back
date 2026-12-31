@@ -5,6 +5,7 @@ import com.example.finanzas.dto.movimiento.TotalDiaResponse;
 import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
+import com.example.finanzas.repository.RecurrentePagoRepository;
 import com.example.finanzas.repository.TransaccionRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -32,7 +33,8 @@ class MovimientoServiceImplTest {
     private static final LocalDate DIA_3 = LocalDate.of(2026, 5, 3);
 
     private final TransaccionRepository repository = mock(TransaccionRepository.class);
-    private final MovimientoServiceImpl service = new MovimientoServiceImpl(repository);
+    private final MovimientoServiceImpl service = new MovimientoServiceImpl(
+            repository, mock(RecurrentePagoRepository.class));
     private final UserEntity user = new UserEntity();
 
     @Test

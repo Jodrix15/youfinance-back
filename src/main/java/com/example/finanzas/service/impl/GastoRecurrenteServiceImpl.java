@@ -11,10 +11,12 @@ import com.example.finanzas.model.enums.FrecuenciaEnum;
 import com.example.finanzas.model.enums.TipoImporteEnum;
 import com.example.finanzas.model.enums.TipoPagoEnum;
 import com.example.finanzas.model.Gastos.GastoRecurrenteEntity;
+import com.example.finanzas.model.Gastos.PagoRecurrente;
 import com.example.finanzas.model.Gastos.RecurrentePeriodoEntity;
 import com.example.finanzas.model.Gastos.RecurrentePrecioEntity;
 import com.example.finanzas.repository.CategoriaRepository;
 import com.example.finanzas.repository.GastoRecurrenteRepository;
+import com.example.finanzas.repository.RecurrentePagoRepository;
 import com.example.finanzas.repository.RecurrentePrecioRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,9 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -35,16 +40,26 @@ public class GastoRecurrenteServiceImpl implements GastoRecurrenteService {
     private final GastoRecurrenteRepository repository;
     private final RecurrentePrecioRepository precioRepository;
     private final CategoriaRepository categoriaRepository;
+    private final RecurrentePagoRepository pagoRepository;
 
     public GastoRecurrenteEntity getGastoRecurrente(Long id, UserEntity user) {
         GastoRecurrenteEntity gastoRecurrente = repository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("GastoRecurrente no encontrado con id " + id));
         verificarPropiedad(gastoRecurrente, user);
+        gastoRecurrente.setPagos(porMes(pagoRepository.delRecurrente(id)));
         return gastoRecurrente;
     }
 
     public List<GastoRecurrenteEntity> getAllGastosRecurrentes(UserEntity user) {
-        return repository.findByUserId(user.getId());
+        Map<Long, List<PagoRecurrente>> pagos = pagoRepository.delUsuario(user.getId()).stream()
+                .collect(Collectors.groupingBy(PagoRecurrente::recurrenteId));
+        List<GastoRecurrenteEntity> gastos = repository.findByUserId(user.getId());
+        gastos.forEach(g -> g.setPagos(porMes(pagos.getOrDefault(g.getId(), List.of()))));
+        return gastos;
+    }
+
+    private static Map<YearMonth, PagoRecurrente> porMes(List<PagoRecurrente> pagos) {
+        return pagos.stream().collect(Collectors.toMap(PagoRecurrente::mes, Function.identity(), PagoRecurrente::con));
     }
 
     public ResumenRecurrenteResponse getResumen(UserEntity user, TipoPagoEnum tipoPago) {

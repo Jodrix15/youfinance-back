@@ -43,6 +43,16 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
     @Query("update TransaccionEntity t set t.categoria = :destino where t.categoria = :origen")
     void pasarACategoria(@Param("origen") CategoriaEntity origen, @Param("destino") CategoriaEntity destino);
 
+    /** Gastos entre dos fechas, incluidas, que no son ya el pago de un recurrente. */
+    @Query("select t from TransaccionEntity t join fetch t.cuenta left join fetch t.categoria "
+            + "where t.user.id = :userId "
+            + "and t.tipoMovimiento = com.example.finanzas.model.enums.TipoMovimientoEnum.GASTO "
+            + "and t.fechaTransaccion between :desde and :hasta "
+            + "and not exists (select 1 from RecurrentePagoEntity p where p.transaccion = t)")
+    List<TransaccionEntity> gastosSinPagoDeRecurrente(@Param("userId") UUID userId,
+                                                      @Param("desde") LocalDate desde,
+                                                      @Param("hasta") LocalDate hasta);
+
     /** Los dos apuntes de una misma transferencia. */
     List<TransaccionEntity> findByTransferenciaId(String transferenciaId);
 

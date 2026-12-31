@@ -17,6 +17,7 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Entity
@@ -76,6 +77,13 @@ public class GastoRecurrenteEntity {
     @Column(nullable = false)
     private boolean isActive;
 
+    /**
+     * Meses pagados con su movimiento. No es una relación de JPA: lo rellena el
+     * servicio con una sola consulta para todos los recurrentes.
+     */
+    @Transient
+    private Map<YearMonth, PagoRecurrente> pagos = Map.of();
+
     /** Del más antiguo al más reciente por fecha; a igual fecha, el último registrado. */
     private static final Comparator<RecurrentePrecioEntity> PRECIO_POR_FECHA =
             Comparator.comparing(RecurrentePrecioEntity::getFechaVariacionImporte,
@@ -96,6 +104,25 @@ public class GastoRecurrenteEntity {
         return tipoImporte == TipoImporteEnum.VARIABLE
                 ? getPrecioEnMes(YearMonth.now())
                 : getPrecioEnFecha(LocalDate.now());
+    }
+
+    /**
+     * Importe que se enseña como actual. En los variables, lo último que se
+     * sabe: el importe apuntado o, si es de ese mes o posterior, lo pagado.
+     */
+    @Transient
+    public Optional<BigDecimal> getImporteVigente() {
+        Optional<RecurrentePrecioEntity> precio = getPrecioVigente();
+        if (tipoImporte == TipoImporteEnum.VARIABLE) {
+            Optional<PagoRecurrente> ultimo = pagos.values().stream()
+                    .filter(p -> !p.mes().isAfter(YearMonth.now()))
+                    .max(Comparator.comparing(PagoRecurrente::mes));
+            LocalDate desde = precio.map(RecurrentePrecioEntity::getFechaVariacionImporte).orElse(null);
+            if (ultimo.isPresent() && (desde == null || !ultimo.get().mes().isBefore(YearMonth.from(desde)))) {
+                return ultimo.map(PagoRecurrente::importe);
+            }
+        }
+        return precio.map(RecurrentePrecioEntity::getImporte);
     }
 
     /**
@@ -148,9 +175,13 @@ public class GastoRecurrenteEntity {
      * - Variables: solo el importe apuntado para ESE mes. Un mes sin importe
      *   cuenta 0: no se arrastra el del mes anterior (un recibo que aún no ha
      *   llegado no se inventa).
+     * Si el mes ya está pagado, lo que se pagó.
      */
     @Transient
     public BigDecimal getImporteEnMes(YearMonth mes) {
+        if (pagos.containsKey(mes)) {
+            return pagos.get(mes).importe();
+        }
         if (tipoImporte == TipoImporteEnum.VARIABLE) {
             return getImporteApuntadoEnMes(mes);
         }
@@ -174,17 +205,33 @@ public class GastoRecurrenteEntity {
     }
 
     /**
-     * Lo que este gasto carga de verdad en un mes, mirando todos sus tramos de
-     * alta y baja. Un gasto cancelado sigue contando en los meses en los que se
-     * pagó, y uno reactivado no cuenta en los meses que estuvo de baja.
-     * - Fijos: hay cobro si su día de cobro cae dentro de un tramo; el precio es
-     *   el de ese día.
-     * - Variables: el importe apuntado ese mes, si el mes toca algún tramo.
+     * Lo que este gasto carga de verdad en un mes: lo pagado, si está enlazado
+     * con su movimiento, y si no, lo que toca según {@link #getCobroEnMes}.
+     * - Fijos: el precio en vigor el día de cobro.
+     * - Variables: el importe apuntado ese mes; sin apunte, 0.
+     */
+    @Transient
+    public BigDecimal getImporteCobradoEnMes(YearMonth mes) {
+        if (pagos.containsKey(mes)) {
+            return pagos.get(mes).importe();
+        }
+        return getCobroEnMes(mes).map(cobro -> tipoImporte == TipoImporteEnum.VARIABLE
+                        ? getImporteApuntadoEnMes(mes)
+                        : getPrecioEnFecha(cobro).map(RecurrentePrecioEntity::getImporte).orElse(BigDecimal.ZERO))
+                .orElse(BigDecimal.ZERO);
+    }
+
+    /**
+     * Día en que toca pagarlo ese mes, mirando todos sus tramos de alta y baja;
+     * vacío si no toca. Un gasto cancelado sigue contando en los meses en los
+     * que se pagó, y uno reactivado no cuenta en los meses que estuvo de baja.
+     * - Fijos: hay cobro si su día de cobro cae dentro de un tramo.
+     * - Variables: basta con que el mes toque algún tramo.
      * - Anuales: solo en el mes de alta del tramo.
      * Como mucho un cobro por mes, aunque se dé de baja y de alta en el mismo.
      */
     @Transient
-    public BigDecimal getImporteCobradoEnMes(YearMonth mes) {
+    public Optional<LocalDate> getCobroEnMes(YearMonth mes) {
         for (RecurrentePeriodoEntity tramo : getPeriodosOrdenados()) {
             LocalDate alta = tramo.getFechaInicio();
             if (alta == null || mes.isBefore(YearMonth.from(alta))) {
@@ -194,20 +241,15 @@ public class GastoRecurrenteEntity {
                 continue;
             }
             LocalDate baja = tramo.getFechaFin();
-            if (tipoImporte == TipoImporteEnum.VARIABLE) {
-                if (baja == null || !mes.isAfter(YearMonth.from(baja))) {
-                    return getImporteApuntadoEnMes(mes);
-                }
-                continue;
-            }
             LocalDate cobro = mes.atDay(Math.min(alta.getDayOfMonth(), mes.lengthOfMonth()));
-            if (baja == null || !cobro.isAfter(baja)) {
-                return getPrecioEnFecha(cobro)
-                        .map(RecurrentePrecioEntity::getImporte)
-                        .orElse(BigDecimal.ZERO);
+            boolean dentro = baja == null || (tipoImporte == TipoImporteEnum.VARIABLE
+                    ? !mes.isAfter(YearMonth.from(baja))
+                    : !cobro.isAfter(baja));
+            if (dentro) {
+                return Optional.of(cobro);
             }
         }
-        return BigDecimal.ZERO;
+        return Optional.empty();
     }
 
     /** Periodos ordenados cronológicamente. */
