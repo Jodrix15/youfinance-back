@@ -1,11 +1,13 @@
 package com.example.finanzas.repository;
 
+import com.example.finanzas.model.CategoriaEntity;
 import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.enums.TipoCuentaEnum;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -24,6 +26,22 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
 
     boolean existsByCategoriaIdAndTipoMovimientoAndCuentaTipo(
             Long categoriaId, TipoMovimientoEnum tipoMovimiento, TipoCuentaEnum cuentaTipo);
+
+    /**
+     * Movimientos de cada categoría del usuario y cuántos son ingresos en
+     * cuentas de inversión, que solo admiten categorías de la familia Inversión.
+     */
+    @Query("select t.categoria.id, count(t), " +
+            "sum(case when t.tipoMovimiento = com.example.finanzas.model.enums.TipoMovimientoEnum.INGRESO " +
+            "and t.cuenta.tipo = com.example.finanzas.model.enums.TipoCuentaEnum.INVERSION then 1 else 0 end) " +
+            "from TransaccionEntity t " +
+            "where t.user.id = :userId and t.categoria is not null " +
+            "group by t.categoria.id")
+    List<Object[]> contarPorCategoria(@Param("userId") UUID userId);
+
+    @Modifying
+    @Query("update TransaccionEntity t set t.categoria = :destino where t.categoria = :origen")
+    void pasarACategoria(@Param("origen") CategoriaEntity origen, @Param("destino") CategoriaEntity destino);
 
     /** Los dos apuntes de una misma transferencia. */
     List<TransaccionEntity> findByTransferenciaId(String transferenciaId);
@@ -66,6 +84,7 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
     @Query("select t from TransaccionEntity t left join t.categoria c where t.user.id = :userId " +
             "and (:tipo is null or t.tipoMovimiento = :tipo) " +
             "and (t.cuenta.id = :cuentaId or (:cuentaId is null and (t.transferenciaId is null or t.importe < 0))) " +
+            "and (:categoriaId is null or c.id = :categoriaId) " +
             "and (:anio is null or year(t.fechaTransaccion) = :anio) " +
             "and (:mes is null or month(t.fechaTransaccion) = :mes) " +
             "and (:q is null or lower(t.descripcion) like :q " +
@@ -73,6 +92,7 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
     Page<TransaccionEntity> buscar(@Param("userId") UUID userId,
                                    @Param("tipo") TipoMovimientoEnum tipo,
                                    @Param("cuentaId") Long cuentaId,
+                                   @Param("categoriaId") Long categoriaId,
                                    @Param("anio") Integer anio,
                                    @Param("mes") Integer mes,
                                    @Param("q") String q,
@@ -88,6 +108,7 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
             "where t.user.id = :userId " +
             "and (:tipo is null or t.tipoMovimiento = :tipo) " +
             "and (:cuentaId is null or t.cuenta.id = :cuentaId) " +
+            "and (:categoriaId is null or c.id = :categoriaId) " +
             "and (:anio is null or year(t.fechaTransaccion) = :anio) " +
             "and (:mes is null or month(t.fechaTransaccion) = :mes) " +
             "and (:q is null or lower(t.descripcion) like :q " +
@@ -96,6 +117,7 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
     List<Object[]> resumenPorTipo(@Param("userId") UUID userId,
                                   @Param("tipo") TipoMovimientoEnum tipo,
                                   @Param("cuentaId") Long cuentaId,
+                                  @Param("categoriaId") Long categoriaId,
                                   @Param("anio") Integer anio,
                                   @Param("mes") Integer mes,
                                   @Param("q") String q);
@@ -114,6 +136,7 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
             "and t.fechaTransaccion between :desde and :hasta " +
             "and (:tipo is null or t.tipoMovimiento = :tipo) " +
             "and (t.cuenta.id = :cuentaId or (:cuentaId is null and (t.transferenciaId is null or t.importe < 0))) " +
+            "and (:categoriaId is null or c.id = :categoriaId) " +
             "and (:anio is null or year(t.fechaTransaccion) = :anio) " +
             "and (:mes is null or month(t.fechaTransaccion) = :mes) " +
             "and (:q is null or lower(t.descripcion) like :q " +
@@ -122,6 +145,7 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
     List<Object[]> totalesPorDia(@Param("userId") UUID userId,
                                  @Param("tipo") TipoMovimientoEnum tipo,
                                  @Param("cuentaId") Long cuentaId,
+                                 @Param("categoriaId") Long categoriaId,
                                  @Param("anio") Integer anio,
                                  @Param("mes") Integer mes,
                                  @Param("q") String q,

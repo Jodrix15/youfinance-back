@@ -34,7 +34,7 @@ public class TransaccionController {
     private final CuentaService cuentaService;
 
     /**
-     * Histórico global paginado, filtrable (tipo, cuenta, texto) y ordenable
+     * Histórico global paginado, filtrable (tipo, cuenta, categoría, texto) y ordenable
      * (p. ej. ?sort=importe,desc). Incluye el resumen de totales del filtro.
      * Sin cuenta, cada transferencia sale una vez, como salida de su cuenta de origen.
      */
@@ -43,11 +43,12 @@ public class TransaccionController {
             @AuthenticationPrincipal UserEntity user,
             @RequestParam(required = false) TipoMovimientoEnum tipo,
             @RequestParam(required = false) Long cuentaId,
+            @RequestParam(required = false) Long categoriaId,
             @RequestParam(required = false) Integer anio,
             @RequestParam(required = false) Integer mes,
             @RequestParam(required = false) String q,
             @PageableDefault(size = 20, sort = "fechaTransaccion", direction = Sort.Direction.DESC) Pageable pageable) {
-        return ResponseEntity.ok(movimientoService.buscar(user, tipo, cuentaId, anio, mes, q, pageable));
+        return ResponseEntity.ok(movimientoService.buscar(user, tipo, cuentaId, categoriaId, anio, mes, q, pageable));
     }
 
     /** Todos los movimientos del usuario en una sola consulta (para agregados). */

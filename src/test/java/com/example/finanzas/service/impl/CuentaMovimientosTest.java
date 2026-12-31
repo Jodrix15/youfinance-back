@@ -6,7 +6,9 @@ import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.enums.OrigenIngresoEnum;
 import com.example.finanzas.model.enums.TipoCuentaEnum;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
+import com.example.finanzas.repository.CategoriaGrupoRepository;
 import com.example.finanzas.repository.GastoRecurrenteRepository;
+import com.example.finanzas.repository.PresupuestoRepository;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -109,9 +111,10 @@ class CuentaMovimientosTest extends ServiceTestBase {
 
     @Test
     void laFamiliaInversionSoloSeBloqueaSiHayIngresosEnCuentasDeInversion() {
-        CategoriaServiceImpl categoriaService = new CategoriaServiceImpl(categoriaRepository, transaccionRepository,
-                inversionRepository, mock(GastoRecurrenteRepository.class));
-        CrearCategoria aActivo = new CrearCategoria("Dividendos", INGRESO, OrigenIngresoEnum.ACTIVO, "#2f81f7");
+        CategoriaServiceImpl categoriaService = new CategoriaServiceImpl(categoriaRepository, mock(CategoriaGrupoRepository.class),
+                transaccionRepository, inversionRepository, mock(GastoRecurrenteRepository.class),
+                mock(PresupuestoRepository.class));
+        CrearCategoria aActivo = new CrearCategoria("Dividendos", INGRESO, OrigenIngresoEnum.ACTIVO, "#2f81f7", null, null);
 
         when(transaccionRepository.existsByCategoriaIdAndTipoMovimientoAndCuentaTipo(
                 11L, TipoMovimientoEnum.INGRESO, TipoCuentaEnum.INVERSION)).thenReturn(true);

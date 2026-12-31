@@ -36,13 +36,14 @@ public class MovimientoServiceImpl implements MovimientoService {
     public MovimientosPageResponse buscar(UserEntity user,
                                           TipoMovimientoEnum tipo,
                                           Long cuentaId,
+                                          Long categoriaId,
                                           Integer anio,
                                           Integer mes,
                                           String q,
                                           Pageable pageable) {
         String like = (q == null || q.isBlank()) ? null : "%" + q.toLowerCase() + "%";
 
-        Page<TransaccionEntity> page = repository.buscar(user.getId(), tipo, cuentaId, anio, mes, like,
+        Page<TransaccionEntity> page = repository.buscar(user.getId(), tipo, cuentaId, categoriaId, anio, mes, like,
                 ordenEstable(pageable));
         List<MovimientoResponse> contenido = page.getContent().stream()
                 .map(MovimientoResponse::from)
@@ -51,7 +52,7 @@ public class MovimientoServiceImpl implements MovimientoService {
         BigDecimal ingresos = BigDecimal.ZERO;
         BigDecimal gastos = BigDecimal.ZERO;
         BigDecimal inversiones = BigDecimal.ZERO;
-        for (Object[] fila : repository.resumenPorTipo(user.getId(), tipo, cuentaId, anio, mes, like)) {
+        for (Object[] fila : repository.resumenPorTipo(user.getId(), tipo, cuentaId, categoriaId, anio, mes, like)) {
             TipoMovimientoEnum t = (TipoMovimientoEnum) fila[0];
             BigDecimal total = new BigDecimal(fila[1].toString());
             // El importe se guarda con signo; para los KPIs mostramos magnitudes.
@@ -75,12 +76,13 @@ public class MovimientoServiceImpl implements MovimientoService {
                 gastos,
                 inversiones,
                 ingresos.subtract(gastos),
-                totalesPorDia(user, tipo, cuentaId, anio, mes, like, page)
+                totalesPorDia(user, tipo, cuentaId, categoriaId, anio, mes, like, page)
         );
     }
 
     /** Totales de los días de la página; solo si va ordenada por fecha. */
     private List<TotalDiaResponse> totalesPorDia(UserEntity user, TipoMovimientoEnum tipo, Long cuentaId,
+                                                 Long categoriaId,
                                                  Integer anio, Integer mes, String like,
                                                  Page<TransaccionEntity> page) {
         boolean porFecha = page.getSort().stream().findFirst()
@@ -94,7 +96,7 @@ public class MovimientoServiceImpl implements MovimientoService {
         if (!porFecha || fechas.isEmpty()) {
             return List.of();
         }
-        return repository.totalesPorDia(user.getId(), tipo, cuentaId, anio, mes, like,
+        return repository.totalesPorDia(user.getId(), tipo, cuentaId, categoriaId, anio, mes, like,
                         fechas.get(0), fechas.get(fechas.size() - 1)).stream()
                 .map(f -> new TotalDiaResponse((LocalDate) f[0], ((Number) f[1]).longValue(), (BigDecimal) f[2]))
                 .toList();

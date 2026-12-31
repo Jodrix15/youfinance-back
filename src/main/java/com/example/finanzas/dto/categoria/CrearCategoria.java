@@ -14,5 +14,10 @@ public record CrearCategoria(
         // Color en hex #rrggbb. Opcional: si viene vacío el servicio elige uno
         // de la paleta que no esté ya en uso por otra categoría del mismo tipo.
         @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "El color debe tener el formato #rrggbb")
-        String color
+        String color,
+        // Grupo del mismo tipo. Opcional.
+        Long grupoId,
+        // Clave del icono. Opcional: el front decide qué dibujo le toca.
+        @Pattern(regexp = "^[a-z0-9-]{1,40}$", message = "El icono no es válido")
+        String icono
 ) {}

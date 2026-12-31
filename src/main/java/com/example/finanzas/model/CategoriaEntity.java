@@ -46,4 +46,17 @@ public class CategoriaEntity {
      */
     @Column(name = "color", length = 7)
     private String color;
+
+    /** Grupo del mismo tipo. Null = sin grupo. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "grupo_id")
+    private CategoriaGrupoEntity grupo;
+
+    /** Posición dentro de su grupo, elegida a mano. */
+    @Column(nullable = false)
+    private int orden;
+
+    /** Clave del icono. Los dibujos los tiene el front; null = solo el color. */
+    @Column(length = 40)
+    private String icono;
 }

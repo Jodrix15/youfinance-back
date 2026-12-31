@@ -82,7 +82,7 @@ public class CuentaServiceImpl implements CuentaService {
         // Reutiliza el agregado por tipo del histórico (sin filtrar por cuenta ni texto).
         // Las transferencias vienen en el resultado pero se ignoran: un traspaso
         // entre cuentas propias no es ni ingreso ni gasto.
-        for (Object[] fila : transaccionRepository.resumenPorTipo(user.getId(), null, null, anio, mes, null)) {
+        for (Object[] fila : transaccionRepository.resumenPorTipo(user.getId(), null, null, null, anio, mes, null)) {
             TipoMovimientoEnum tipo = (TipoMovimientoEnum) fila[0];
             BigDecimal suma = new BigDecimal(fila[1].toString());
             if (tipo == TipoMovimientoEnum.INGRESO) {
