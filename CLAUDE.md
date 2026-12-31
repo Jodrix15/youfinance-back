@@ -58,6 +58,13 @@ Compila antes de dar un cambio por hecho.
 - Una cuenta con huchas activas no se cierra, no se borra ni cambia de tipo.
 - `en_presupuesto` se guarda y se suma en «Este mes», pero Presupuestos todavía no lo usa.
 
+## Rendimiento, divisa, zona y sector (V20)
+- `RendimientoInversiones` lo calcula día a día: lo ganado es lo que cambia `inversion_valor`, menos lo que entra o sale (`inversion_flujo`), más dividendos e intereses, menos comisiones e impuestos. El efectivo no cuenta.
+- Todo lo que cambie el valor de una posición sin ser ganancia guarda su `inversion_flujo`: las compras y ventas, solas, con `HistorialInversiones.registrarOperacion`; altas, bajas, cambios de cuenta y correcciones de cantidad, con `apuntarEntrada` o `apuntarCambio`. Si falta, sale una ganancia falsa.
+- `users.rendimiento_desde`: de antes de ese día no se sabe y no se calcula. Null = se sabe todo.
+- Dos rentabilidades: la de las inversiones (TWR, no influye cuándo se aporta) y la del dinero (TIR). Al año, solo con un año o más de datos.
+- Divisa, zonas y sectores los escribe el usuario. No llegan a 100 = el resto está sin indicar. La divisa no convierte importes.
+
 ## Patrimonio pasado (sección Cuentas)
 - Lo calcula `PatrimonioServiceImpl`. Un valor que no se sabe es null, nunca 0.
 - Dinero en cuentas: el saldo de hoy menos lo que se movió después. No se guarda.

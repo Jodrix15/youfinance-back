@@ -1,6 +1,9 @@
 package com.example.finanzas.service;
 
 import com.example.finanzas.dto.inversion.ActualizarInversionDTO;
+import com.example.finanzas.dto.inversion.ClasificacionDTO;
+import com.example.finanzas.dto.inversion.EvolucionRendimientoResponse;
+import com.example.finanzas.dto.inversion.RendimientoResponse;
 import com.example.finanzas.dto.inversion.CuentaInversionResponse;
 import com.example.finanzas.dto.inversion.DistribucionCategoriaResponse;
 import com.example.finanzas.dto.inversion.InversionDTO;
@@ -60,6 +63,16 @@ public interface InversionService {
     List<InversionEntity> repartir(Long id, RepartirInversionDTO dto, UserEntity user);
 
     void remove(Long id, UserEntity user);
+
+    InversionEntity clasificar(Long id, ClasificacionDTO dto, UserEntity user);
+
+    /**
+     * @param cuentas como en {@link #getVariaciones}.
+     * @param anio    del que se quiere el total; null = de todo.
+     */
+    RendimientoResponse getRendimiento(Set<Long> cuentas, Integer anio, UserEntity user);
+
+    EvolucionRendimientoResponse getEvolucionRendimiento(PatrimonioService.Rango rango, Set<Long> cuentas, UserEntity user);
 
     // ── Cuentas de inversión ────────────────────────────────────────────────
 

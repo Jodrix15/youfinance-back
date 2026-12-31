@@ -1,13 +1,19 @@
 package com.example.finanzas.model;
 
 import jakarta.persistence.*;
+import com.example.finanzas.model.enums.DivisaEnum;
+import com.example.finanzas.model.enums.SectorEnum;
+import com.example.finanzas.model.enums.ZonaEnum;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
 
 @Entity
 @Table(name = "inversion")
@@ -71,6 +77,29 @@ public class InversionEntity {
     /** No tiene precio de mercado: el valor se escribe a mano a propósito, no porque falte la cantidad. */
     @Column(name = "no_cotiza", nullable = false)
     private boolean noCotiza;
+
+    /** Divisa de lo que hay dentro; null = sin indicar. Los importes no se convierten. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "divisa", length = 4)
+    private DivisaEnum divisa;
+
+    /** Porcentaje de cada zona. Suman 100 como mucho; lo que falta está sin indicar. */
+    @ElementCollection
+    @CollectionTable(name = "inversion_zona", joinColumns = @JoinColumn(name = "inversion_id"))
+    @MapKeyEnumerated(EnumType.STRING)
+    @MapKeyColumn(name = "zona", length = 20)
+    @Column(name = "porcentaje", nullable = false)
+    @BatchSize(size = 100)
+    private Map<ZonaEnum, BigDecimal> zonas = new HashMap<>();
+
+    /** Igual que las zonas. */
+    @ElementCollection
+    @CollectionTable(name = "inversion_sector", joinColumns = @JoinColumn(name = "inversion_id"))
+    @MapKeyEnumerated(EnumType.STRING)
+    @MapKeyColumn(name = "sector", length = 20)
+    @Column(name = "porcentaje", nullable = false)
+    @BatchSize(size = 100)
+    private Map<SectorEnum, BigDecimal> sectores = new HashMap<>();
 
     /** Con cantidad, el valor es siempre cantidad × precio; sin ella, lo que escribió el usuario. */
     public boolean tieneCantidad() {

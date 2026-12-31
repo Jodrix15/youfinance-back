@@ -2,10 +2,13 @@ package com.example.finanzas.controller;
 
 import com.example.finanzas.dto.inversion.ActualizarInversionDTO;
 import com.example.finanzas.dto.inversion.AsignarCuentaDTO;
+import com.example.finanzas.dto.inversion.ClasificacionDTO;
 import com.example.finanzas.dto.inversion.CuentaInversionResponse;
+import com.example.finanzas.dto.inversion.EvolucionRendimientoResponse;
 import com.example.finanzas.dto.inversion.OperacionInversionDTO;
 import com.example.finanzas.dto.inversion.PreciosResponse;
 import com.example.finanzas.dto.inversion.RendimientoMesResponse;
+import com.example.finanzas.dto.inversion.RendimientoResponse;
 import com.example.finanzas.dto.inversion.RepartirInversionDTO;
 import com.example.finanzas.dto.inversion.RetiradaDTO;
 import com.example.finanzas.dto.inversion.DistribucionCategoriaResponse;
@@ -86,6 +89,29 @@ public class InversionController {
                                                               @RequestParam(required = false) Set<Long> cuentas,
                                                               @AuthenticationPrincipal UserEntity user) {
         return ResponseEntity.ok(inversionService.getVariaciones(rango, cuentas == null ? Set.of() : cuentas, user));
+    }
+
+    /** Cuánto han rendido, por años y por meses. {@code anio} solo cambia el total. */
+    @GetMapping("/rendimiento")
+    public ResponseEntity<RendimientoResponse> getRendimiento(@RequestParam(required = false) Integer anio,
+                                                              @RequestParam(required = false) Set<Long> cuentas,
+                                                              @AuthenticationPrincipal UserEntity user) {
+        return ResponseEntity.ok(inversionService.getRendimiento(cuentas == null ? Set.of() : cuentas, anio, user));
+    }
+
+    @GetMapping("/rendimiento/evolucion")
+    public ResponseEntity<EvolucionRendimientoResponse> getEvolucionRendimiento(
+            @RequestParam(defaultValue = "M3") Rango rango,
+            @RequestParam(required = false) Set<Long> cuentas,
+            @AuthenticationPrincipal UserEntity user) {
+        return ResponseEntity.ok(inversionService.getEvolucionRendimiento(rango,
+                cuentas == null ? Set.of() : cuentas, user));
+    }
+
+    @PutMapping("/{id}/clasificacion")
+    public ResponseEntity<InversionResponse> clasificar(@PathVariable Long id, @RequestBody ClasificacionDTO dto,
+                                                        @AuthenticationPrincipal UserEntity user) {
+        return ResponseEntity.ok(InversionResponse.from(inversionService.clasificar(id, dto, user)));
     }
 
     @GetMapping("/{id}/precios")

@@ -2,13 +2,16 @@ package com.example.finanzas.service.impl;
 
 import com.example.finanzas.dto.cuenta.TransaccionDTO;
 import com.example.finanzas.dto.inversion.ActualizarInversionDTO;
+import com.example.finanzas.dto.inversion.ClasificacionDTO;
 import com.example.finanzas.dto.inversion.CuentaInversionResponse;
 import com.example.finanzas.dto.inversion.DistribucionCategoriaResponse;
+import com.example.finanzas.dto.inversion.EvolucionRendimientoResponse;
 import com.example.finanzas.dto.inversion.InversionDTO;
 import com.example.finanzas.dto.inversion.OperacionInversionDTO;
 import com.example.finanzas.dto.inversion.OperacionInversionDTO.Tipo;
 import com.example.finanzas.dto.inversion.PreciosResponse;
 import com.example.finanzas.dto.inversion.RendimientoMesResponse;
+import com.example.finanzas.dto.inversion.RendimientoResponse;
 import com.example.finanzas.dto.inversion.RepartirInversionDTO;
 import com.example.finanzas.dto.inversion.ResumenInversionResponse;
 import com.example.finanzas.dto.inversion.RetiradaDTO;
@@ -36,6 +39,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -72,6 +76,7 @@ public class InversionServiceImpl implements InversionService {
     private final CuentaService cuentaService;
     private final HistorialInversiones historial;
     private final HistorialPrecios precios;
+    private final RendimientoInversiones rendimiento;
 
     /** Decimales de la cantidad en la base de datos. */
     private static final int DECIMALES_CANTIDAD = 10;
@@ -128,6 +133,8 @@ public class InversionServiceImpl implements InversionService {
             return guardada;
         }
         InversionEntity guardada = guardarNueva(inversion);
+        // Ya lo tenía: que aparezca aquí no es ganancia.
+        historial.apuntarEntrada(user, cuenta, guardada.getCapitalTotal());
         historial.registrarHoy(user);
         return guardada;
     }
@@ -170,7 +177,13 @@ public class InversionServiceImpl implements InversionService {
         }
 
         // 2) Cómo se valora: cantidad × precio, o un valor escrito a mano.
+        BigDecimal cantidadAntes = inversion.getCantidad();
         valorar(inversion, dto);
+        if (cantidadAntes != null && inversion.tieneCantidad()) {
+            // Corregir las unidades no es ganar ni perder; cambiar el precio, sí.
+            historial.apuntarEntrada(user, inversion.getCuenta(), inversion.getCantidad().subtract(cantidadAntes)
+                    .multiply(inversion.getPrecio()).setScale(2, RoundingMode.HALF_UP));
+        }
         return guardarYApuntar(inversion, user);
     }
 
@@ -240,9 +253,9 @@ public class InversionServiceImpl implements InversionService {
             operacion.setTransaccion(registrarApunte(user, cuenta, inversion, coste.negate(),
                     (inversion.tieneCantidad() ? "Compra de " : "Aportación a ") + inversion.getNombreVisible(),
                     operacion.getFecha()));
-            // En el histórico, el dinero está en la posición desde ese día.
-            historial.desplazar(user, cuenta, operacion.getFecha(), operacion.getImporte());
         }
+        // En el histórico, el dinero está en la posición desde ese día.
+        historial.desplazar(user, inversion.getCuenta(), operacion.getFecha(), operacion.getImporte());
         inversion.setCapitalAportado(inversion.getCapitalAportado().add(coste));
         historial.registrarOperacion(operacion, inversion);
     }
@@ -315,8 +328,8 @@ public class InversionServiceImpl implements InversionService {
                 CuentaEntity cuenta = cuentaService.getCuenta(inversion.getCuenta().getId(), user);
                 operacion.setTransaccion(registrarApunte(user, cuenta, inversion, cobrado,
                         "Venta de " + inversion.getNombreVisible(), fecha));
-                historial.desplazar(user, cuenta, fecha, importe.negate());
             }
+            historial.desplazar(user, inversion.getCuenta(), fecha, importe.negate());
             historial.registrarOperacion(operacion, inversion);
         }
         if (!queda) {
@@ -352,7 +365,13 @@ public class InversionServiceImpl implements InversionService {
     @Transactional
     public InversionEntity asignarCuenta(Long id, Long cuentaId, UserEntity user) {
         InversionEntity inversion = getInversionById(id, user);
-        inversion.setCuenta(cuentaId != null ? cargarCuentaAbierta(cuentaId, user) : null);
+        CuentaEntity de = inversion.getCuenta();
+        CuentaEntity a = cuentaId != null ? cargarCuentaAbierta(cuentaId, user) : null;
+        if (!HistorialInversiones.clave(de).equals(HistorialInversiones.clave(a))) {
+            historial.apuntarEntrada(user, de, inversion.getCapitalTotal().negate());
+            historial.apuntarEntrada(user, a, inversion.getCapitalTotal());
+        }
+        inversion.setCuenta(a);
         return guardarYApuntar(inversion, user);
     }
 
@@ -370,6 +389,8 @@ public class InversionServiceImpl implements InversionService {
     @Transactional
     public List<InversionEntity> repartir(Long id, RepartirInversionDTO dto, UserEntity user) {
         InversionEntity original = getInversionById(id, user);
+        CuentaEntity cuentaAntes = original.getCuenta();
+        Map<Long, BigDecimal> valorAntes = historial.valorPorCuenta(user);
         BigDecimal total = original.getCapitalTotal();
         BigDecimal aportado = original.getCapitalAportado();
         if (total == null || total.signum() <= 0) {
@@ -471,6 +492,9 @@ public class InversionServiceImpl implements InversionService {
                 original.setCuenta(cuenta);
                 if (!claveActivo(nombre, original).equals(claveActivo(original.getNombre(), original))) {
                     original.setCodigo(null);
+                    original.setDivisa(null);
+                    original.getZonas().clear();
+                    original.getSectores().clear();
                 }
                 original.setNombre(nombre);
                 originalMovida = true;
@@ -486,6 +510,9 @@ public class InversionServiceImpl implements InversionService {
                 parte.setNoCotiza(original.isNoCotiza());
                 if (claveActivo(nombre, original).equals(claveActivo(original.getNombre(), original))) {
                     parte.setCodigo(original.getCodigo());
+                    parte.setDivisa(original.getDivisa());
+                    parte.setZonas(new HashMap<>(original.getZonas()));
+                    parte.setSectores(new HashMap<>(original.getSectores()));
                 }
                 if (conCantidad) {
                     parte.setCantidad(cantidad);
@@ -508,7 +535,7 @@ public class InversionServiceImpl implements InversionService {
             // Todo se ha sumado a posiciones existentes: la original queda vacía.
             precios.borrar(original);
             repository.delete(original);
-            historial.registrarHoy(user);
+            apuntarReparto(user, valorAntes, cuentaAntes, cargadas.values());
             return resultado;
         }
         original.setCapitalTotal(restoTotal);
@@ -517,8 +544,16 @@ public class InversionServiceImpl implements InversionService {
         }
         original.setCapitalAportado(restoAportado.max(BigDecimal.ZERO));
         resultado.add(repository.save(original));
-        historial.registrarHoy(user);
+        apuntarReparto(user, valorAntes, cuentaAntes, cargadas.values());
         return resultado;
+    }
+
+    private void apuntarReparto(UserEntity user, Map<Long, BigDecimal> antes, CuentaEntity original,
+                                Collection<CuentaEntity> destinos) {
+        List<CuentaEntity> todas = new ArrayList<>(destinos);
+        todas.add(original);
+        historial.apuntarCambio(user, antes, todas.toArray(CuentaEntity[]::new));
+        historial.registrarHoy(user);
     }
 
     /** Clave para comparar activos: su nombre o, sin él, el de la categoría (sin mayúsculas). */
@@ -537,8 +572,54 @@ public class InversionServiceImpl implements InversionService {
      */
     @Transactional
     public void remove(Long id, UserEntity user) {
-        repository.delete(getInversionById(id, user));
+        InversionEntity inversion = getInversionById(id, user);
+        historial.apuntarEntrada(user, inversion.getCuenta(), inversion.getCapitalTotal().negate());
+        repository.delete(inversion);
         historial.registrarHoy(user);
+    }
+
+    // ── Divisa, zona y sector ───────────────────────────────────────────────
+
+    @Transactional
+    public InversionEntity clasificar(Long id, ClasificacionDTO dto, UserEntity user) {
+        InversionEntity inversion = getInversionById(id, user);
+        inversion.setDivisa(dto.divisa());
+        reemplazar(inversion.getZonas(), dto.zonas(), "Las zonas");
+        reemplazar(inversion.getSectores(), dto.sectores(), "Los sectores");
+        return repository.save(inversion);
+    }
+
+    /** Un 0 es lo mismo que no indicarlo. */
+    private static <K> void reemplazar(Map<K, BigDecimal> guardado, Map<K, BigDecimal> nuevo, String que) {
+        Map<K, BigDecimal> limpio = new HashMap<>();
+        BigDecimal suma = BigDecimal.ZERO;
+        for (Map.Entry<K, BigDecimal> e : (nuevo == null ? Map.<K, BigDecimal>of() : nuevo).entrySet()) {
+            BigDecimal parte = e.getValue() == null ? BigDecimal.ZERO : e.getValue().setScale(2, RoundingMode.HALF_UP);
+            if (parte.signum() < 0) {
+                throw new IllegalArgumentException("Un porcentaje no puede ser negativo");
+            }
+            if (parte.signum() > 0) {
+                limpio.put(e.getKey(), parte);
+                suma = suma.add(parte);
+            }
+        }
+        if (suma.compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new IllegalArgumentException(que + " suman " + suma.stripTrailingZeros().toPlainString()
+                    + " %: como mucho, 100");
+        }
+        guardado.keySet().retainAll(limpio.keySet());
+        guardado.putAll(limpio);
+    }
+
+    // ── Rendimiento ─────────────────────────────────────────────────────────
+
+    public RendimientoResponse getRendimiento(Set<Long> cuentas, Integer anio, UserEntity user) {
+        return rendimiento.calcular(user, cuentas, anio);
+    }
+
+    public EvolucionRendimientoResponse getEvolucionRendimiento(PatrimonioService.Rango rango, Set<Long> cuentas,
+                                                                UserEntity user) {
+        return rendimiento.evolucion(user, cuentas, inicio(rango));
     }
 
     // ── Cuentas de inversión ────────────────────────────────────────────────

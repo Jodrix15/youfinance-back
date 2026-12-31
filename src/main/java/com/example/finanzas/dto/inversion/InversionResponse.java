@@ -2,9 +2,13 @@ package com.example.finanzas.dto.inversion;
 
 import com.example.finanzas.model.CuentaEntity;
 import com.example.finanzas.model.InversionEntity;
+import com.example.finanzas.model.enums.DivisaEnum;
+import com.example.finanzas.model.enums.SectorEnum;
+import com.example.finanzas.model.enums.ZonaEnum;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
 
 public record InversionResponse(
         Long id,
@@ -27,7 +31,12 @@ public record InversionResponse(
         BigDecimal precio,
         LocalDate precioFecha,
         BigDecimal precioMedio,
-        boolean noCotiza
+        boolean noCotiza,
+        // Null = sin indicar.
+        DivisaEnum divisa,
+        // Porcentaje de cada una; lo que falta hasta 100 está sin indicar.
+        Map<ZonaEnum, BigDecimal> zonas,
+        Map<SectorEnum, BigDecimal> sectores
 ) {
     public static InversionResponse from(InversionEntity inversion) {
         CuentaEntity cuenta = inversion.getCuenta();
@@ -48,7 +57,10 @@ public record InversionResponse(
                 inversion.getPrecio(),
                 inversion.getPrecioFecha(),
                 inversion.getPrecioMedio(),
-                inversion.isNoCotiza()
+                inversion.isNoCotiza(),
+                inversion.getDivisa(),
+                Map.copyOf(inversion.getZonas()),
+                Map.copyOf(inversion.getSectores())
         );
     }
 }

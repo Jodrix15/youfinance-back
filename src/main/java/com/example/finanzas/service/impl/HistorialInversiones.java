@@ -2,9 +2,11 @@ package com.example.finanzas.service.impl;
 
 import com.example.finanzas.model.CuentaEntity;
 import com.example.finanzas.model.InversionEntity;
+import com.example.finanzas.model.InversionFlujoEntity;
 import com.example.finanzas.model.InversionOperacionEntity;
 import com.example.finanzas.model.InversionValorEntity;
 import com.example.finanzas.model.UserEntity;
+import com.example.finanzas.repository.InversionFlujoRepository;
 import com.example.finanzas.repository.InversionOperacionRepository;
 import com.example.finanzas.repository.InversionRepository;
 import com.example.finanzas.repository.InversionValorRepository;
@@ -23,7 +25,7 @@ import java.util.Map;
 /**
  * Guarda cuánto valían las posiciones de cada cuenta de inversión. El valor de
  * una posición se sobrescribe al actualizarla; aquí queda el rastro. También guarda
- * cada operación.
+ * cada operación y todo lo que entra o sale sin ser ganancia ({@link RendimientoInversiones}).
  */
 @Component
 @RequiredArgsConstructor
@@ -35,6 +37,7 @@ public class HistorialInversiones {
     private final InversionValorRepository repository;
     private final InversionRepository inversionRepository;
     private final InversionOperacionRepository operacionRepository;
+    private final InversionFlujoRepository flujoRepository;
 
     /** Guarda la operación con los datos que tiene ahora la posición: mañana puede no existir. */
     void registrarOperacion(InversionOperacionEntity operacion, InversionEntity inversion) {
@@ -44,6 +47,53 @@ public class HistorialInversiones {
         operacion.setCodigo(inversion.getCodigo());
         operacion.setCuenta(inversion.getCuenta());
         operacionRepository.save(operacion);
+        apuntarFlujo(inversion.getUser(), inversion.getCuenta(), operacion.getFecha(), entrada(operacion), operacion);
+    }
+
+    /** Lo que entró en la posición; negativo si salió. */
+    private static BigDecimal entrada(InversionOperacionEntity operacion) {
+        return operacion.getAportadoBaja() == null ? operacion.getImporte() : operacion.getImporte().negate();
+    }
+
+    /** Lo que valen ahora las posiciones de cada cuenta. */
+    Map<Long, BigDecimal> valorPorCuenta(UserEntity user) {
+        Map<Long, BigDecimal> valor = new HashMap<>();
+        inversionRepository.findByUserId(user.getId())
+                .forEach(i -> valor.merge(clave(i.getCuenta()), i.getCapitalTotal(), BigDecimal::add));
+        return valor;
+    }
+
+    /**
+     * Lo que haya cambiado el valor de una cuenta desde {@code antes} no es ganancia ni
+     * pérdida: se ha dado de alta algo que ya se tenía, se ha borrado o ha cambiado de cuenta.
+     */
+    void apuntarCambio(UserEntity user, Map<Long, BigDecimal> antes, CuentaEntity... cuentas) {
+        Map<Long, BigDecimal> ahora = valorPorCuenta(user);
+        Map<Long, CuentaEntity> distintas = new HashMap<>();
+        for (CuentaEntity c : cuentas) {
+            distintas.put(clave(c), c);
+        }
+        distintas.forEach((clave, cuenta) -> apuntarEntrada(user, cuenta,
+                ahora.getOrDefault(clave, BigDecimal.ZERO).subtract(antes.getOrDefault(clave, BigDecimal.ZERO))));
+    }
+
+    /** Valor que entra (o sale, si es negativo) hoy sin ser ganancia ni una compra o venta. */
+    void apuntarEntrada(UserEntity user, CuentaEntity cuenta, BigDecimal importe) {
+        apuntarFlujo(user, cuenta, LocalDate.now(), importe, null);
+    }
+
+    private void apuntarFlujo(UserEntity user, CuentaEntity cuenta, LocalDate fecha, BigDecimal importe,
+                              InversionOperacionEntity operacion) {
+        if (importe.signum() == 0) {
+            return;
+        }
+        InversionFlujoEntity flujo = new InversionFlujoEntity();
+        flujo.setUser(user);
+        flujo.setCuenta(cuenta);
+        flujo.setFecha(fecha);
+        flujo.setImporte(importe);
+        flujo.setOperacion(operacion);
+        flujoRepository.save(flujo);
     }
 
     /**
@@ -54,7 +104,8 @@ public class HistorialInversiones {
     Optional<BigDecimal> cambiarFechaOperacion(Long transaccionId, LocalDate fecha) {
         return operacionRepository.findByTransaccionId(transaccionId).map(o -> {
             o.setFecha(fecha);
-            return o.getAportadoBaja() == null ? o.getImporte() : o.getImporte().negate();
+            flujoRepository.findByOperacionId(o.getId()).ifPresent(f -> f.setFecha(fecha));
+            return entrada(o);
         });
     }
 
