@@ -40,7 +40,9 @@ Compila antes de dar un cambio por hecho.
 
 ## Posiciones (V18)
 - Con `cantidad`, el valor es siempre cantidad × precio y no se escribe. Sin ella, se escribe a mano. `no_cotiza` = es a mano a propósito; sin cantidad ni `no_cotiza`, falta completarla.
-- El precio se escribe a mano. Todo cambio de precio pasa por `HistorialPrecios`, que guarda el del día en `inversion_precio`.
+- El precio se escribe a mano o llega solo (`PreciosAutomaticos`, al abrir Inversiones). Solo para el usuario de `PRECIOS_USUARIO` y con `EODHD_API_KEY`: el plan de EODHD es personal y prohíbe enseñar sus datos a otros, así que no lo abras a más usuarios. 20 consultas al día, una por ISIN, entre todos los entornos.
+- El precio automático nunca pisa uno a mano de ese día o posterior, ni se convierte de otra divisa, ni se aplica si es más del doble o menos de la mitad del que había.
+- Todo cambio de precio pasa por `HistorialPrecios`, que guarda el del día en `inversion_precio`.
 - La variación de un periodo sale de los precios, no del dinero metido. Sin dos precios de días distintos es null («no se sabe»), nunca 0.
 - Comprar, vender, aportar o retirar guarda una fila en `inversion_operacion`, que sigue aunque la posición se venda o se borre: por eso `inversion_id` no es clave foránea. No hay filas de antes de la V18 ni se inventan.
 - Comisión e impuestos suben el aportado al comprar y bajan lo cobrado al vender. `importe` va siempre sin ellos. Ganancia realizada = importe − comisión − impuestos − `aportado_baja`.

@@ -59,7 +59,7 @@ public class InversionEntity {
     @Column(name = "capital_total", nullable = false)
     private BigDecimal capitalTotal;
 
-    /** ISIN o símbolo. Informativo: ningún precio llega solo. */
+    /** ISIN o símbolo. Con un ISIN puede llegar el precio solo (PreciosAutomaticos). */
     @Column(name = "codigo", length = 20)
     private String codigo;
 
