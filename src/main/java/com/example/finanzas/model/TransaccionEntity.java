@@ -58,6 +58,13 @@ public class TransaccionEntity {
     @JoinColumn(name = "cuenta_contrapartida_id")
     private CuentaEntity cuentaContrapartida;
 
+    /**
+     * Posición que ha dado este dividendo o interés. Es solo su id: lo cobrado
+     * no se olvida al vender o borrar la posición.
+     */
+    @Column(name = "inversion_id")
+    private Long inversionId;
+
     // El importe ya se guarda con signo (gasto/inversión en negativo), así que
     // aquí solo se devuelve tal cual. Se mantiene el método por compatibilidad
     // con el cálculo de saldos.

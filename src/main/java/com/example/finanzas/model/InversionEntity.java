@@ -1,19 +1,18 @@
 package com.example.finanzas.model;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "inversion")
 @Getter
 @Setter
-@AllArgsConstructor
 @NoArgsConstructor
 public class InversionEntity {
 
@@ -54,6 +53,34 @@ public class InversionEntity {
     @Column(name = "capital_total", nullable = false)
     private BigDecimal capitalTotal;
 
+    /** ISIN o símbolo. Informativo: ningún precio llega solo. */
+    @Column(name = "codigo", length = 20)
+    private String codigo;
+
+    /** Unidades (participaciones, acciones, monedas, gramos). Null = no se sabe o no tiene. */
+    @Column(name = "cantidad")
+    private BigDecimal cantidad;
+
+    /** Último precio conocido de una unidad y su día. Null si no hay cantidad. */
+    @Column(name = "precio")
+    private BigDecimal precio;
+
+    @Column(name = "precio_fecha")
+    private LocalDate precioFecha;
+
+    /** No tiene precio de mercado: el valor se escribe a mano a propósito, no porque falte la cantidad. */
+    @Column(name = "no_cotiza", nullable = false)
+    private boolean noCotiza;
+
+    /** Con cantidad, el valor es siempre cantidad × precio; sin ella, lo que escribió el usuario. */
+    public boolean tieneCantidad() {
+        return cantidad != null;
+    }
+
+    public void valorarPorPrecio() {
+        capitalTotal = cantidad.multiply(precio).setScale(2, RoundingMode.HALF_UP);
+    }
+
     // Valores derivados: se calculan a partir del capital, no se persisten
     // para evitar quedar desincronizados con capitalAportado / capitalTotal.
 
@@ -63,6 +90,15 @@ public class InversionEntity {
             return null;
         }
         return capitalTotal.subtract(capitalAportado);
+    }
+
+    /** Lo que costó cada unidad de media; null sin cantidad. */
+    @Transient
+    public BigDecimal getPrecioMedio() {
+        if (cantidad == null || cantidad.signum() == 0) {
+            return null;
+        }
+        return capitalAportado.divide(cantidad, 8, RoundingMode.HALF_UP);
     }
 
     @Transient

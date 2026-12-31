@@ -4,15 +4,20 @@ import com.example.finanzas.dto.inversion.ActualizarInversionDTO;
 import com.example.finanzas.dto.inversion.CuentaInversionResponse;
 import com.example.finanzas.dto.inversion.DistribucionCategoriaResponse;
 import com.example.finanzas.dto.inversion.InversionDTO;
+import com.example.finanzas.dto.inversion.OperacionInversionDTO;
+import com.example.finanzas.dto.inversion.PreciosResponse;
 import com.example.finanzas.dto.inversion.RendimientoMesResponse;
 import com.example.finanzas.dto.inversion.RepartirInversionDTO;
 import com.example.finanzas.dto.inversion.ResumenInversionResponse;
 import com.example.finanzas.dto.inversion.RetiradaDTO;
+import com.example.finanzas.dto.inversion.VariacionesResponse;
 import com.example.finanzas.model.InversionEntity;
 import com.example.finanzas.model.UserEntity;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 public interface InversionService {
 
@@ -41,6 +46,14 @@ public interface InversionService {
     InversionEntity add(InversionDTO inversionDTO, UserEntity user);
 
     InversionEntity actualizar(Long id, ActualizarInversionDTO actualizarInversionDTO, UserEntity user);
+
+    /** Compra o vende parte de una posición. Vacío si se ha vendido entera: la posición se borra. */
+    Optional<InversionEntity> operar(Long id, OperacionInversionDTO dto, UserEntity user);
+
+    /** @param cuentas cuentas que se miran (0 = sin cuenta); vacío = todas. */
+    VariacionesResponse getVariaciones(PatrimonioService.Rango rango, Set<Long> cuentas, UserEntity user);
+
+    PreciosResponse getPrecios(Long id, PatrimonioService.Rango rango, UserEntity user);
 
     InversionEntity asignarCuenta(Long id, Long cuentaId, UserEntity user);
 
