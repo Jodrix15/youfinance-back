@@ -2,11 +2,11 @@ package com.example.finanzas.controller;
 
 import com.example.finanzas.dto.movimiento.BorrarMovimientosDTO;
 import com.example.finanzas.dto.movimiento.EditarMovimientosDTO;
+import com.example.finanzas.dto.movimiento.FiltroMovimientos;
 import com.example.finanzas.dto.movimiento.MovimientoResponse;
 import com.example.finanzas.dto.movimiento.MovimientosPageResponse;
 import com.example.finanzas.dto.movimiento.PartirMovimientoDTO;
 import com.example.finanzas.model.UserEntity;
-import com.example.finanzas.model.enums.TipoMovimientoEnum;
 import com.example.finanzas.service.CuentaService;
 import com.example.finanzas.service.MovimientoService;
 import jakarta.validation.Valid;
@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -36,21 +35,17 @@ public class TransaccionController {
     private final CuentaService cuentaService;
 
     /**
-     * Histórico global paginado, filtrable (tipo, cuenta, categoría, texto) y ordenable
+     * Histórico global paginado, filtrable (tipo, cuentas, categorías,
+     * fechas, importe y texto; varios valores separados por comas) y ordenable
      * (p. ej. ?sort=importe,desc). Incluye el resumen de totales del filtro.
      * Sin cuenta, cada transferencia sale una vez, como salida de su cuenta de origen.
      */
     @GetMapping
     public ResponseEntity<MovimientosPageResponse> buscar(
             @AuthenticationPrincipal UserEntity user,
-            @RequestParam(required = false) TipoMovimientoEnum tipo,
-            @RequestParam(required = false) Long cuentaId,
-            @RequestParam(required = false) Long categoriaId,
-            @RequestParam(required = false) Integer anio,
-            @RequestParam(required = false) Integer mes,
-            @RequestParam(required = false) String q,
+            FiltroMovimientos filtro,
             @PageableDefault(size = 20, sort = "fechaTransaccion", direction = Sort.Direction.DESC) Pageable pageable) {
-        return ResponseEntity.ok(movimientoService.buscar(user, tipo, cuentaId, categoriaId, anio, mes, q, pageable));
+        return ResponseEntity.ok(movimientoService.buscar(user, filtro, pageable));
     }
 
     /** Todos los movimientos del usuario en una sola consulta (para agregados). */

@@ -85,6 +85,44 @@ class CifrasTest extends ApiTestBase {
     }
 
     @Test
+    void conVariasCuentasUnaTransferenciaEntreEllasSaleUnaVez() throws Exception {
+        String dos = "/api/transacciones?tipo=TRANSFERENCIA&cuentaId=" + corriente + "," + ahorro;
+        assertThat(cifra(dos, "$.totalElementos")).isEqualByComparingTo("2");
+        assertThat(get(ana, dos).<List<?>>dato("$.contenido[?(@.importe > 0)]")).isEmpty();
+        // Las dos vienen de una cuenta que no está en el filtro: salen como entradas.
+        String destinos = "/api/transacciones?cuentaId=" + ahorro + "," + broker;
+        assertThat(cifra(destinos, "$.totalElementos")).isEqualByComparingTo("2");
+        assertThat(get(ana, destinos).<List<?>>dato("$.contenido[?(@.importe < 0)]")).isEmpty();
+    }
+
+    @Test
+    void filtraPorVariosTiposYCategorias() throws Exception {
+        assertThat(cifra("/api/transacciones?tipo=GASTO,INGRESO", "$.totalElementos")).isEqualByComparingTo("5");
+        String categorias = "/api/transacciones?categoriaId=" + ocio + "," + alquiler;
+        assertThat(cifra(categorias, "$.totalElementos")).isEqualByComparingTo("2");
+        assertThat(cifra(categorias, "$.diferencia")).isEqualByComparingTo("470");
+        assertThat(cifra(categorias, "$.dias.length()")).isEqualByComparingTo("2");
+    }
+
+    @Test
+    void filtraPorFechasEImporteConLosLimitesIncluidos() throws Exception {
+        String fechas = "/api/transacciones?tipo=GASTO,INGRESO&desde=2025-12-31&hasta=2026-01-31";
+        assertThat(cifra(fechas, "$.totalElementos")).isEqualByComparingTo("3");
+        assertThat(cifra(fechas, "$.gastos")).isEqualByComparingTo("110.25");
+        // El importe se compara sin signo.
+        String importes = "/api/transacciones?tipo=GASTO,INGRESO&importeMin=30&importeMax=500";
+        assertThat(cifra(importes, "$.totalElementos")).isEqualByComparingTo("3");
+        assertThat(cifra(importes, "$.dias.length()")).isEqualByComparingTo("3");
+    }
+
+    @Test
+    void unFiltroMalEscritoEsUnaPeticionIncorrecta() throws Exception {
+        for (String malo : List.of("tipo=NADA", "cuentaId=x", "desde=ayer", "importeMin=mucho")) {
+            assertThat(get(ana, "/api/transacciones?" + malo).estado()).as(malo).isEqualTo(400);
+        }
+    }
+
+    @Test
     void ordenaPorCuenta() throws Exception {
         assertThat(get(ana, "/api/transacciones?sort=cuenta.nombreCuenta,asc").estado()).isEqualTo(200);
     }

@@ -8,6 +8,7 @@ import com.example.finanzas.service.CuentaService;
 import com.example.finanzas.dto.cuenta.CuentaDTO;
 import com.example.finanzas.dto.cuenta.ResumenCuentaResponse;
 import com.example.finanzas.dto.cuenta.TransaccionDTO;
+import com.example.finanzas.dto.movimiento.FiltroMovimientos;
 import com.example.finanzas.dto.movimiento.EditarMovimientosDTO;
 import com.example.finanzas.dto.movimiento.PartirMovimientoDTO;
 import com.example.finanzas.repository.CategoriaRepository;
@@ -87,7 +88,7 @@ public class CuentaServiceImpl implements CuentaService {
         // Reutiliza el agregado por tipo del histórico (sin filtrar por cuenta ni texto).
         // Las transferencias vienen en el resultado pero se ignoran: un traspaso
         // entre cuentas propias no es ni ingreso ni gasto.
-        for (Object[] fila : transaccionRepository.resumenPorTipo(user.getId(), null, null, null, anio, mes, null)) {
+        for (Object[] fila : transaccionRepository.resumenPorTipo(user.getId(), FiltroMovimientos.delPeriodo(anio, mes))) {
             TipoMovimientoEnum tipo = (TipoMovimientoEnum) fila[0];
             BigDecimal suma = new BigDecimal(fila[1].toString());
             if (tipo == TipoMovimientoEnum.INGRESO) {
