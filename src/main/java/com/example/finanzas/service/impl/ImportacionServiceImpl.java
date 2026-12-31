@@ -8,6 +8,7 @@ import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
 import com.example.finanzas.service.CuentaService;
+import com.example.finanzas.service.CuentaService.NuevaTransaccion;
 import com.example.finanzas.service.ImportacionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -78,14 +79,13 @@ public class ImportacionServiceImpl implements ImportacionService {
     @Override
     @Transactional
     public int importar(Long cuentaId, ImportarMovimientosDTO dto, UserEntity user) {
-        for (ImportarMovimientosDTO.Linea linea : dto.movimientos()) {
-            guardar(cuentaId, linea, user);
-        }
+        cuentaService.addTransacciones(
+                dto.movimientos().stream().map(linea -> convertir(cuentaId, linea)).toList(), user);
         return dto.movimientos().size();
     }
 
     /** Las reglas de cuentas y categorías son las mismas que al apuntar a mano: las aplica CuentaService. */
-    private void guardar(Long cuentaId, ImportarMovimientosDTO.Linea linea, UserEntity user) {
+    private static NuevaTransaccion convertir(Long cuentaId, ImportarMovimientosDTO.Linea linea) {
         if (linea.importe().signum() == 0) {
             throw new IllegalArgumentException("El importe no puede ser cero");
         }
@@ -99,12 +99,11 @@ public class ImportacionServiceImpl implements ImportacionService {
             // Una transferencia se crea siempre desde la cuenta de la que sale el dinero.
             Long origen = entra ? linea.otraCuentaId() : cuentaId;
             Long destino = entra ? cuentaId : linea.otraCuentaId();
-            cuentaService.addTransaccionToCuenta(origen, new TransaccionDTO(TipoMovimientoEnum.TRANSFERENCIA,
-                    null, destino, magnitud, linea.descripcion(), linea.fecha()), user);
-            return;
+            return new NuevaTransaccion(origen, new TransaccionDTO(TipoMovimientoEnum.TRANSFERENCIA,
+                    null, destino, magnitud, linea.descripcion(), linea.fecha()));
         }
-        cuentaService.addTransaccionToCuenta(cuentaId, new TransaccionDTO(
+        return new NuevaTransaccion(cuentaId, new TransaccionDTO(
                 entra ? TipoMovimientoEnum.INGRESO : TipoMovimientoEnum.GASTO,
-                linea.categoriaId(), null, magnitud, linea.descripcion(), linea.fecha()), user);
+                linea.categoriaId(), null, magnitud, linea.descripcion(), linea.fecha()));
     }
 }

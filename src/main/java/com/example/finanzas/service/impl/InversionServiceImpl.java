@@ -87,7 +87,8 @@ public class InversionServiceImpl implements InversionService {
             exigirEfectivo(cuenta, inversionDTO.capitalAportado());
             InversionEntity guardada = repository.save(inversion);
             registrarApunte(user, cuenta, guardada, inversionDTO.capitalAportado().negate(),
-                    "Aportación a " + guardada.getNombreVisible(), LocalDate.now());
+                    "Aportación a " + guardada.getNombreVisible(), fechaOHoy(inversionDTO.fecha()));
+            historial.desplazar(user, cuenta, inversionDTO.fecha(), inversionDTO.capitalAportado());
             historial.registrarHoy(user);
             return guardada;
         }
@@ -113,7 +114,9 @@ public class InversionServiceImpl implements InversionService {
                 CuentaEntity cuenta = cuentaService.getCuenta(inversion.getCuenta().getId(), user);
                 exigirEfectivo(cuenta, dto.aportacion());
                 registrarApunte(user, cuenta, inversion, dto.aportacion().negate(),
-                        "Aportación a " + inversion.getNombreVisible(), LocalDate.now());
+                        "Aportación a " + inversion.getNombreVisible(), fechaOHoy(dto.fecha()));
+                // En el histórico, el dinero está en la posición desde ese día.
+                historial.desplazar(user, cuenta, dto.fecha(), dto.aportacion());
             }
             inversion.setCapitalAportado(inversion.getCapitalAportado().add(dto.aportacion()));
             inversion.setCapitalTotal(inversion.getCapitalTotal().add(dto.aportacion()));
@@ -530,6 +533,10 @@ public class InversionServiceImpl implements InversionService {
             throw new IllegalArgumentException("No hay suficiente efectivo en " + cuenta.getNombreCuenta()
                     + " (disponible: " + cuenta.getSaldo().setScale(2, RoundingMode.HALF_UP) + ")");
         }
+    }
+
+    private static LocalDate fechaOHoy(LocalDate fecha) {
+        return fecha != null ? fecha : LocalDate.now();
     }
 
     /** Movimiento de efectivo ligado a una posición (tipo INVERSION, categoría de la posición). */

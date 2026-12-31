@@ -14,7 +14,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-public interface TransaccionRepository extends JpaRepository<TransaccionEntity, Long> {
+public interface TransaccionRepository extends JpaRepository<TransaccionEntity, Long>, InsercionEnLote {
 
     List<TransaccionEntity> findByUserId(UUID userId);
 

@@ -4,6 +4,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * Actualización de una inversión. Ambos campos son opcionales, pero debe
@@ -15,10 +16,12 @@ import java.math.BigDecimal;
  * @param nombre        nuevo nombre del activo; null = no cambia, vacío = se quita.
  * @param desdeEfectivo si es true y la posición está en una cuenta, la aportación
  *                      se descuenta del efectivo de esa cuenta.
+ * @param fecha         día de la aportación, para el movimiento de efectivo; null = hoy.
  */
 public record ActualizarInversionDTO(
         @PositiveOrZero BigDecimal aportacion,
         @PositiveOrZero BigDecimal valorActual,
         Boolean desdeEfectivo,
-        @Size(max = 120) String nombre
+        @Size(max = 120) String nombre,
+        LocalDate fecha
 ) {}

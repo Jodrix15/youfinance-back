@@ -38,6 +38,13 @@ public interface CuentaService {
 
     TransaccionEntity addTransaccionToCuenta(Long cuentaId, TransaccionDTO transaccionDTO, UserEntity user);
 
+    /** Movimiento por crear, desde la cuenta indicada. */
+    record NuevaTransaccion(Long cuentaId, TransaccionDTO datos) {
+    }
+
+    /** Como {@link #addTransaccionToCuenta} para muchos a la vez: o se crean todos o ninguno. */
+    void addTransacciones(List<NuevaTransaccion> nuevas, UserEntity user);
+
     TransaccionEntity updateTransaccion(Long cuentaId, Long transaccionId, TransaccionDTO transaccionDTO, UserEntity user);
 
     void deleteTransaccion(Long cuentaId, Long transaccionId, UserEntity user);

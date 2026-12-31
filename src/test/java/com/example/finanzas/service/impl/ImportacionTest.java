@@ -21,6 +21,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 class ImportacionTest extends ServiceTestBase {
 
@@ -146,6 +150,14 @@ class ImportacionTest extends ServiceTestBase {
         assertThat(apuntes.values()).extracting(TransaccionEntity::getTipoMovimiento)
                 .containsExactly(TipoMovimientoEnum.GASTO, TipoMovimientoEnum.INGRESO);
         assertThat(saldo(corriente)).isEqualByComparingTo("1040");
+    }
+
+    @Test
+    void seGuardanTodosJuntosYNoUnoAUno() {
+        importar(linea("-10", 12L, null), linea("-20", 12L, null), linea("-100", null, 2L));
+        assertThat(apuntes).hasSize(4);
+        verify(transaccionRepository, times(1)).insertarEnLote(any());
+        verify(transaccionRepository, never()).save(any());
     }
 
     @Test

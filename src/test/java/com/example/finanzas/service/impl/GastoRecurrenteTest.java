@@ -1,6 +1,7 @@
 package com.example.finanzas.service.impl;
 
 import com.example.finanzas.dto.gasto.ActualizarGasto;
+import com.example.finanzas.dto.gasto.CrearGasto;
 import com.example.finanzas.model.Gastos.GastoRecurrenteEntity;
 import com.example.finanzas.model.Gastos.RecurrentePeriodoEntity;
 import com.example.finanzas.model.Gastos.RecurrentePrecioEntity;
@@ -11,6 +12,7 @@ import com.example.finanzas.repository.GastoRecurrenteRepository;
 import com.example.finanzas.repository.RecurrentePrecioRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -20,14 +22,17 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class GastoRecurrenteTest extends ServiceTestBase {
 
     private final GastoRecurrenteRepository repository = mock(GastoRecurrenteRepository.class);
+    private final RecurrentePrecioRepository precioRepository = mock(RecurrentePrecioRepository.class);
     private final GastoRecurrenteServiceImpl service = new GastoRecurrenteServiceImpl(
-            repository, mock(RecurrentePrecioRepository.class), categoriaRepository);
+            repository, precioRepository, categoriaRepository);
     private GastoRecurrenteEntity gasto;
 
     @BeforeEach
@@ -138,5 +143,31 @@ class GastoRecurrenteTest extends ServiceTestBase {
     @Test
     void bajaAntesDelPrimerPagoNoTieneUltimoPago() {
         assertThat(tramo(LocalDate.of(2026, 2, 10), LocalDate.of(2026, 2, 1)).getFechaUltimoPago()).isNull();
+    }
+
+    /** Fecha con la que nace el precio de un gasto dado de alta con ese primer pago. */
+    private LocalDate fechaDelPrecioInicial(LocalDate primerPago, TipoImporteEnum tipoImporte) {
+        clearInvocations(precioRepository);
+        service.add(new CrearGasto("Alquiler", 12L, TipoPagoEnum.RECURRENTE, FrecuenciaEnum.MENSUAL,
+                primerPago, new BigDecimal("700"), tipoImporte), user);
+        ArgumentCaptor<RecurrentePrecioEntity> precio = ArgumentCaptor.forClass(RecurrentePrecioEntity.class);
+        verify(precioRepository).save(precio.capture());
+        return precio.getValue().getFechaVariacionImporte();
+    }
+
+    @Test
+    void elPrecioInicialDeUnFijoRigeDesdeElPrimerPago() {
+        LocalDate antiguo = LocalDate.of(2024, 3, 1);
+        LocalDate futuro = LocalDate.now().plusMonths(2);
+        assertThat(fechaDelPrecioInicial(antiguo, TipoImporteEnum.FIJO)).isEqualTo(antiguo);
+        assertThat(fechaDelPrecioInicial(futuro, TipoImporteEnum.FIJO)).isEqualTo(futuro);
+    }
+
+    @Test
+    void elImporteInicialDeUnVariableEsElDeAhora() {
+        LocalDate futuro = LocalDate.now().plusMonths(2);
+        assertThat(fechaDelPrecioInicial(LocalDate.of(2024, 3, 1), TipoImporteEnum.VARIABLE))
+                .isEqualTo(LocalDate.now());
+        assertThat(fechaDelPrecioInicial(futuro, TipoImporteEnum.VARIABLE)).isEqualTo(futuro);
     }
 }
