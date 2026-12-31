@@ -91,10 +91,15 @@ public class ImportacionServiceImpl implements ImportacionService {
         return coincidencia != null && pendientes.remove(coincidencia);
     }
 
-    /** Lo que entra en una hucha sale en el extracto restando, y al revés. */
+    /**
+     * Lo que entra en una hucha sale en el extracto restando, y al revés. Pero el banco puede traer
+     * la línea de la propia hucha, con el signo contrario: se reconoce por la descripción con que se importó.
+     */
     private static boolean consumirDeHucha(LectorCsv.Movimiento leido, List<HuchaMovimientoEntity> pendientes, int margen) {
         return pendientes.stream()
-                .filter(m -> m.getImporte().negate().compareTo(leido.importe()) == 0)
+                .filter(m -> m.getImporte().negate().compareTo(leido.importe()) == 0
+                        || m.getImporte().compareTo(leido.importe()) == 0
+                        && m.getDescripcion() != null && m.getDescripcion().equals(leido.descripcion()))
                 .filter(m -> dias(m.getFecha(), leido.fecha()) <= margen)
                 .min(Comparator.comparingLong(m -> dias(m.getFecha(), leido.fecha())))
                 .map(pendientes::remove)

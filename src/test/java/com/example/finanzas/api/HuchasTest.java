@@ -182,6 +182,11 @@ class HuchasTest extends ApiTestBase {
         Respuesta csv = enviar(ana, multipart(ruta + "/lectura").file(new MockMultipartFile("archivo", "m.csv", "text/csv",
                 "Fecha;Concepto;Importe\n11/01/2026;A la hucha;-150\n11/01/2026;Otra;-150\n10/01/2026;De la hucha;40\n10/01/2026;Al reves;150".getBytes())));
         assertThat(csv.<List<Boolean>>dato("$.movimientos[*].posibleRepetido")).containsExactly(true, false, true, false);
+
+        // También si el banco trae la línea de la hucha, con el signo contrario al de la cuenta.
+        csv = enviar(ana, multipart(ruta + "/lectura").file(new MockMultipartFile("archivo", "m.csv", "text/csv",
+                "Fecha;Concepto;Importe\n10/01/2026;A la hucha;150\n10/01/2026;Otra cosa;150".getBytes())));
+        assertThat(csv.<List<Boolean>>dato("$.movimientos[*].posibleRepetido")).containsExactly(true, false);
     }
 
     @Test
