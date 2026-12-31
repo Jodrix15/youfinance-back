@@ -158,13 +158,14 @@ public class GastoRecurrenteServiceImpl implements GastoRecurrenteService {
 
         RecurrentePrecioEntity recurrentePrecio = new RecurrentePrecioEntity();
         recurrentePrecio.setGastoRecurrente(guardado);
-        // El precio del alta no puede ser anterior al primer pago: si el gasto
-        // empieza el mes que viene, su primer importe es de ese mes, no de hoy
-        // (si no, en los variables caería en el mes actual). Si el primer pago
-        // ya pasó, el importe indicado es el de ahora.
+        // Fijos: el precio del alta rige desde el primer pago, aunque sea antiguo.
+        // Con fecha de hoy taparía los cambios de precio anteriores que se
+        // apunten después. Variables: el importe indicado es el recibo de ahora,
+        // o el del primer mes si el gasto aún no ha empezado.
         LocalDate hoy = LocalDate.now();
         LocalDate primerPago = gastoRecurrenteDTO.fechaPrimerPago();
-        recurrentePrecio.setFechaVariacionImporte(primerPago.isAfter(hoy) ? primerPago : hoy);
+        boolean variable = gastoRecurrente.getTipoImporte() == TipoImporteEnum.VARIABLE;
+        recurrentePrecio.setFechaVariacionImporte(variable && primerPago.isBefore(hoy) ? hoy : primerPago);
         recurrentePrecio.setImporte(gastoRecurrenteDTO.importeInicial());
         precioRepository.save(recurrentePrecio);
 

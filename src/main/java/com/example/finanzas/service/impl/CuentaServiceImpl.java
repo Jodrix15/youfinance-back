@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -28,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 @Service
 @RequiredArgsConstructor
@@ -225,6 +227,24 @@ public class CuentaServiceImpl implements CuentaService {
 
     @Transactional
     public TransaccionEntity addTransaccionToCuenta(Long cuentaId, TransaccionDTO transaccionDTO, UserEntity user) {
+        return addTransaccion(cuentaId, transaccionDTO, user, transaccionRepository::save);
+    }
+
+    @Transactional
+    public void addTransacciones(List<NuevaTransaccion> nuevas, UserEntity user) {
+        List<TransaccionEntity> apuntes = new ArrayList<>();
+        for (NuevaTransaccion nueva : nuevas) {
+            addTransaccion(nueva.cuentaId(), nueva.datos(), user, apunte -> {
+                apuntes.add(apunte);
+                return apunte;
+            });
+        }
+        transaccionRepository.insertarEnLote(apuntes);
+    }
+
+    /** Aplica las reglas y entrega cada apunte a {@code guardar}: al momento o todos juntos al final. */
+    private TransaccionEntity addTransaccion(Long cuentaId, TransaccionDTO transaccionDTO, UserEntity user,
+                                             UnaryOperator<TransaccionEntity> guardar) {
         CuentaEntity cuenta = cargarCuenta(cuentaId, user);
         exigirAbierta(cuenta);
         validarDTO(transaccionDTO, cuentaId);
@@ -233,7 +253,7 @@ public class CuentaServiceImpl implements CuentaService {
         }
 
         if (transaccionDTO.tipoMovimiento() == TipoMovimientoEnum.TRANSFERENCIA) {
-            return crearTransferencia(cuenta, transaccionDTO, user);
+            return crearTransferencia(cuenta, transaccionDTO, user, guardar);
         }
         if (transaccionDTO.tipoMovimiento() == TipoMovimientoEnum.INVERSION) {
             throw new IllegalArgumentException(INVERSION_SOLO_DESDE_POSICIONES);
@@ -243,7 +263,7 @@ public class CuentaServiceImpl implements CuentaService {
         transaccion.setUser(user);
         transaccion.setCuenta(cuenta);
         aplicarDTO(transaccion, transaccionDTO, user);
-        return transaccionRepository.save(transaccion);
+        return guardar.apply(transaccion);
     }
 
     @Transactional
@@ -368,7 +388,8 @@ public class CuentaServiceImpl implements CuentaService {
      * cada cuenta sigue siendo la simple suma de sus movimientos y el traspaso
      * no altera el patrimonio total.
      */
-    private TransaccionEntity crearTransferencia(CuentaEntity origen, TransaccionDTO dto, UserEntity user) {
+    private TransaccionEntity crearTransferencia(CuentaEntity origen, TransaccionDTO dto, UserEntity user,
+                                                 UnaryOperator<TransaccionEntity> guardar) {
         CuentaEntity destino = cargarCuenta(dto.cuentaDestinoId(), user);
         exigirAbierta(destino);
         String grupo = UUID.randomUUID().toString();
@@ -377,9 +398,9 @@ public class CuentaServiceImpl implements CuentaService {
         TransaccionEntity salida = nuevoApunte(user, origen, destino, magnitud.negate(), grupo, dto);
         TransaccionEntity entrada = nuevoApunte(user, destino, origen, magnitud, grupo, dto);
 
-        transaccionRepository.save(entrada);
+        guardar.apply(entrada);
         // Se devuelve el apunte de la cuenta desde la que se ha creado.
-        return transaccionRepository.save(salida);
+        return guardar.apply(salida);
     }
 
     private TransaccionEntity nuevoApunte(UserEntity user, CuentaEntity cuenta, CuentaEntity contrapartida,

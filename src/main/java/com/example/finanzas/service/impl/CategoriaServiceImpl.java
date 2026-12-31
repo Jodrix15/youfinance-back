@@ -16,9 +16,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -89,8 +90,9 @@ public class CategoriaServiceImpl implements CategoriaService {
      * Color definitivo de la categoría. Si el usuario elige uno se respeta tal
      * cual (normalizado a minúsculas); si no indica ninguno se toma el primer
      * color de la paleta que no esté ya usado por otra categoría del mismo
-     * tipo, de forma que dos categorías hermanas nunca nacen con el mismo
-     * color. Si la paleta se ha agotado se reparte cíclicamente.
+     * tipo, de forma que dos categorías hermanas no nacen con el mismo
+     * color mientras quede alguno libre. Con la paleta agotada toca el color
+     * que menos se repite.
      *
      * @param idActual id de la categoría que se está editando (null al crear):
      *                 su propio color no cuenta como "ocupado".
@@ -101,19 +103,17 @@ public class CategoriaServiceImpl implements CategoriaService {
         }
 
         List<CategoriaEntity> hermanas = repository.findByUserIdAndTipo(user.getId(), tipo);
-        Set<String> ocupados = hermanas.stream()
+        Map<String, Long> usos = hermanas.stream()
                 .filter(c -> !c.getId().equals(idActual))
                 .map(CategoriaEntity::getColor)
                 .filter(c -> c != null && !c.isBlank())
                 .map(c -> c.toLowerCase(Locale.ROOT))
-                .collect(Collectors.toSet());
+                .collect(Collectors.groupingBy(c -> c, Collectors.counting()));
 
         return PALETA.stream()
-                .filter(c -> !ocupados.contains(c))
-                .findFirst()
-                // Con más categorías que colores ya no hay ninguno libre: se
-                // reparte la paleta en ciclo para no dejar la categoría sin color.
-                .orElseGet(() -> PALETA.get(ocupados.size() % PALETA.size()));
+                // A igual número de usos gana el primero de la paleta.
+                .min(Comparator.comparingLong(c -> usos.getOrDefault(c, 0L)))
+                .orElseThrow();
     }
 
     /**

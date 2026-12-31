@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -69,6 +70,10 @@ abstract class ServiceTestBase {
         when(categoriaRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(inversionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(transaccionRepository.save(any())).thenAnswer(i -> guardar(i.getArgument(0)));
+        doAnswer(i -> {
+            i.<List<TransaccionEntity>>getArgument(0).forEach(this::guardar);
+            return null;
+        }).when(transaccionRepository).insertarEnLote(any());
         when(transaccionRepository.findById(anyLong()))
                 .thenAnswer(i -> Optional.ofNullable(apuntes.get(i.<Long>getArgument(0))));
         when(transaccionRepository.findAllById(any())).thenAnswer(i -> apuntes.values().stream()

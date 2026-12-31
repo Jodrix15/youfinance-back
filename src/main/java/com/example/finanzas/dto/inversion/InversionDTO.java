@@ -6,6 +6,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * Alta de una posición.
@@ -15,6 +16,7 @@ import java.math.BigDecimal;
  * @param desdeEfectivo si es true (y hay cuenta), el capital aportado se descuenta
  *                      del efectivo de la cuenta con un movimiento de tipo INVERSION.
  *                      False para dar de alta posiciones que ya tenías.
+ * @param fecha         día de la aportación, para el movimiento de efectivo; null = hoy.
  */
 public record InversionDTO(
         @NotNull Long categoriaId,
@@ -22,5 +24,6 @@ public record InversionDTO(
         @NotNull @Positive BigDecimal capitalAportado,
         @NotNull @PositiveOrZero BigDecimal capitalTotal,
         Long cuentaId,
-        Boolean desdeEfectivo
+        Boolean desdeEfectivo,
+        LocalDate fecha
 ) {}
