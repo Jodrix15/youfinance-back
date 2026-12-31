@@ -54,7 +54,7 @@ Compila antes de dar un cambio por hecho.
 - Lo que hay en una hucha no se guarda: es la suma de `hucha_movimiento` más los gastos con su `transaccion.hucha_id`. Todo pasa por `FondosHuchas`.
 - `hucha_movimiento` no es un movimiento de la cuenta: no sale en Movimientos ni en ningún total. Entre dos huchas son dos filas con el mismo `traspaso_id`, que se borran juntas.
 - Un gasto pagado con una hucha es un gasto normal que baja la hucha y no lo libre. Al cambiarlo de cuenta deja de ser de ella. Al borrar la hucha, el gasto sigue.
-- Al importar, una línea con `huchaId` mueve dinero dentro de la cuenta: con cargo entra en la hucha y con abono sale. La hucha la elige siempre el usuario.
+- Al importar, una línea con `huchaId` mueve dinero dentro de la cuenta: con cargo entra en la hucha y con abono sale. El front propone la hucha por su nombre; aquí no se adivina nada.
 - `toda_la_cuenta` = la hucha es el saldo entero; esa cuenta no puede tener otras ni se asigna a mano.
 - El estado (adelantada, en riesgo…) compara lo que el usuario piensa apartar con lo que hace falta. No aparta nada solo ni es una previsión.
 - Una cuenta con huchas activas no se cierra, no se borra ni cambia de tipo.
