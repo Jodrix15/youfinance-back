@@ -65,6 +65,11 @@ public class TransaccionEntity {
     @Column(name = "inversion_id")
     private Long inversionId;
 
+    /** Hucha con la que se ha pagado este gasto. Null = con lo libre de la cuenta. */
+    @ManyToOne
+    @JoinColumn(name = "hucha_id")
+    private HuchaEntity hucha;
+
     // El importe ya se guarda con signo (gasto/inversión en negativo), así que
     // aquí solo se devuelve tal cual. Se mantiene el método por compatibilidad
     // con el cálculo de saldos.

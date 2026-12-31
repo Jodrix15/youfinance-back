@@ -46,6 +46,7 @@ public class CuentaServiceImpl implements CuentaService {
     private final InversionRepository inversionRepository;
     private final HistorialInversiones historialInversiones;
     private final RecurrentePagoRepository recurrentePagoRepository;
+    private final FondosHuchas fondosHuchas;
 
     // ── Lectura ──────────────────────────────────────────────────────────────
 
@@ -147,6 +148,9 @@ public class CuentaServiceImpl implements CuentaService {
                 throw new IllegalStateException(
                         "No se puede cambiar el tipo de una cuenta con movimientos.");
             }
+            if (cuentaDTO.tipo() != cuenta.getTipo() && !fondosHuchas.activas(id).isEmpty()) {
+                throw new IllegalStateException("No se puede cambiar el tipo de una cuenta con huchas.");
+            }
             cuenta.setTipo(cuentaDTO.tipo());
             aplicarCamposInversion(cuenta, cuentaDTO, user);
         }
@@ -170,6 +174,8 @@ public class CuentaServiceImpl implements CuentaService {
             throw new IllegalStateException(
                     "No se puede eliminar una cuenta de inversión con posiciones. Elimínalas o muévelas a otra cuenta.");
         }
+        exigirSinHuchas(id, "eliminarla");
+        fondosHuchas.borrarDeCuenta(id);
         repository.delete(cuenta);
     }
 
@@ -183,6 +189,7 @@ public class CuentaServiceImpl implements CuentaService {
         if (inversionRepository.existsByCuentaId(id)) {
             throw new IllegalStateException("Esta cuenta tiene posiciones: véndelas o muévelas a otra cuenta antes de cerrarla.");
         }
+        exigirSinHuchas(id, "cerrarla");
         BigDecimal saldo = cuenta.getSaldo();
         if (saldo.signum() != 0) {
             if (destinoId == null) {
@@ -208,6 +215,12 @@ public class CuentaServiceImpl implements CuentaService {
         CuentaEntity guardada = repository.save(cuenta);
         guardada.hidratarSaldo(saldo.subtract(guardada.getSaldoInicial()));
         return guardada;
+    }
+
+    private void exigirSinHuchas(Long cuentaId, String que) {
+        if (!fondosHuchas.activas(cuentaId).isEmpty()) {
+            throw new IllegalStateException("Esta cuenta tiene huchas: archívalas o elimínalas antes de " + que + ".");
+        }
     }
 
     /** Una cuenta cerrada se queda a 0: tocar sus movimientos la descuadraría. */
@@ -427,7 +440,11 @@ public class CuentaServiceImpl implements CuentaService {
                 .map(dto -> addTransaccionToCuenta(cuentaId, dto, user))
                 .toList();
         // Un dividendo partido sigue siendo de su posición, exista o no todavía.
-        resto.forEach(t -> t.setInversionId(original.getInversionId()));
+        // Y lo pagado con una hucha lo sigue pagando ella: partirlo no la cambia.
+        resto.forEach(t -> {
+            t.setInversionId(original.getInversionId());
+            t.setHucha(original.getHucha());
+        });
         recurrentePagoRepository.findByTransaccionId(id).ifPresent(pago -> repartirPago(pago, resto));
     }
 
@@ -572,6 +589,9 @@ public class CuentaServiceImpl implements CuentaService {
     }
 
     private void validarDTO(TransaccionDTO dto, Long cuentaOrigenId) {
+        if (dto.huchaId() != null && dto.huchaId() != 0 && dto.tipoMovimiento() != TipoMovimientoEnum.GASTO) {
+            throw new IllegalArgumentException("Solo un gasto se puede pagar con una hucha");
+        }
         if (dto.tipoMovimiento() == TipoMovimientoEnum.TRANSFERENCIA) {
             if (dto.cuentaDestinoId() == null) {
                 throw new IllegalArgumentException("Una transferencia necesita una cuenta de destino");
@@ -593,6 +613,8 @@ public class CuentaServiceImpl implements CuentaService {
     private void aplicarDTO(TransaccionEntity transaccion, TransaccionDTO transaccionDTO, UserEntity user) {
         CategoriaEntity categoria = resolverCategoria(transaccionDTO.categoriaId(), user);
         validarCategoria(transaccion.getCuenta(), transaccionDTO.tipoMovimiento(), categoria);
+        // Antes de tocar el importe: se compara con lo que ya había salido de la hucha.
+        transaccion.setHucha(resolverHucha(transaccion, transaccionDTO, user));
         // Una venta es un apunte INVERSION positivo: editarla no puede darle la vuelta.
         boolean eraVenta = transaccion.getTipoMovimiento() == TipoMovimientoEnum.INVERSION
                 && transaccion.getImporte().signum() > 0;
@@ -605,6 +627,27 @@ public class CuentaServiceImpl implements CuentaService {
         transaccion.setTransferenciaId(null);
         transaccion.setCuentaContrapartida(null);
         aplicarPosicion(transaccion, transaccionDTO.inversionId(), user);
+    }
+
+    /** Con qué hucha se paga el gasto, después de comprobar que le llega. */
+    private HuchaEntity resolverHucha(TransaccionEntity transaccion, TransaccionDTO dto, UserEntity user) {
+        Long pedida = dto.huchaId();
+        CuentaEntity cuenta = transaccion.getCuenta();
+        if (dto.tipoMovimiento() != TipoMovimientoEnum.GASTO || cuenta.esDeInversion()) {
+            return null;
+        }
+        HuchaEntity anterior = transaccion.getHucha();
+        boolean sigue = anterior != null && (pedida == null || pedida.equals(anterior.getId()));
+        if (sigue && !anterior.getCuenta().getId().equals(cuenta.getId())
+                || !sigue && (pedida == null || pedida == 0)) {
+            return null;
+        }
+        HuchaEntity hucha = sigue ? anterior : fondosHuchas.cargarParaMover(pedida, cuenta.getId(), user);
+        BigDecimal demas = sigue ? dto.importe().abs().subtract(transaccion.getImporte().abs()) : dto.importe().abs();
+        if (demas.signum() > 0 && !hucha.estaArchivada()) {
+            fondosHuchas.exigirQueHaya(hucha, demas);
+        }
+        return hucha;
     }
 
     /** De qué posición es un dividendo o un interés. */

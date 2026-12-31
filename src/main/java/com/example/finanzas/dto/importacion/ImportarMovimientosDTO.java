@@ -15,7 +15,8 @@ public record ImportarMovimientosDTO(
         List<@NotNull @Valid Linea> movimientos
 ) {
     /**
-     * Lleva categoría o la otra cuenta (transferencia), nunca las dos cosas.
+     * Lleva una sola cosa: categoría, la otra cuenta (transferencia) o una hucha de la
+     * cuenta (el dinero no sale de ella: entra o sale de lo apartado).
      *
      * @param importe con signo: negativo es un gasto y positivo un ingreso.
      */
@@ -24,7 +25,8 @@ public record ImportarMovimientosDTO(
             @NotNull(message = "El importe es obligatorio") BigDecimal importe,
             @Size(max = 255, message = "La descripción es demasiado larga") String descripcion,
             Long categoriaId,
-            Long otraCuentaId
+            Long otraCuentaId,
+            Long huchaId
     ) {
     }
 }

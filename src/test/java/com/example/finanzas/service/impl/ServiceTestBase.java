@@ -10,6 +10,8 @@ import com.example.finanzas.model.enums.TipoCuentaEnum;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
 import com.example.finanzas.repository.CategoriaRepository;
 import com.example.finanzas.repository.CuentaRepository;
+import com.example.finanzas.repository.HuchaMovimientoRepository;
+import com.example.finanzas.repository.HuchaRepository;
 import com.example.finanzas.repository.InversionRepository;
 import com.example.finanzas.repository.RecurrentePagoRepository;
 import com.example.finanzas.repository.TransaccionRepository;
@@ -41,9 +43,12 @@ abstract class ServiceTestBase {
     final InversionRepository inversionRepository = mock(InversionRepository.class);
     final HistorialInversiones historial = mock(HistorialInversiones.class);
     final RecurrentePagoRepository recurrentePagoRepository = mock(RecurrentePagoRepository.class);
+    final HuchaRepository huchaRepository = mock(HuchaRepository.class);
+    final HuchaMovimientoRepository huchaMovimientoRepository = mock(HuchaMovimientoRepository.class);
+    final FondosHuchas fondosHuchas = new FondosHuchas(huchaRepository, huchaMovimientoRepository, transaccionRepository);
     final CuentaServiceImpl cuentaService = new CuentaServiceImpl(
             cuentaRepository, transaccionRepository, categoriaRepository, inversionRepository, historial,
-            recurrentePagoRepository);
+            recurrentePagoRepository, fondosHuchas);
 
     final Map<Long, TransaccionEntity> apuntes = new LinkedHashMap<>();
     private long siguienteId = 100;

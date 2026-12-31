@@ -23,7 +23,9 @@ public record TransaccionResponse(
         String transferenciaId,
         Long cuentaContrapartidaId,
         String cuentaContrapartidaNombre,
-        Long inversionId
+        Long inversionId,
+        Long huchaId,
+        String huchaNombre
 ) {
     public static TransaccionResponse from(TransaccionEntity transaccion) {
         return new TransaccionResponse(
@@ -38,7 +40,9 @@ public record TransaccionResponse(
                 transaccion.getTransferenciaId(),
                 transaccion.getCuentaContrapartida() != null ? transaccion.getCuentaContrapartida().getId() : null,
                 transaccion.getCuentaContrapartida() != null ? transaccion.getCuentaContrapartida().getNombreCuenta() : null,
-                transaccion.getInversionId()
+                transaccion.getInversionId(),
+                transaccion.getHucha() != null ? transaccion.getHucha().getId() : null,
+                transaccion.getHucha() != null ? transaccion.getHucha().getNombre() : null
         );
     }
 }
