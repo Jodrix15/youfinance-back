@@ -38,7 +38,7 @@ class MovimientoServiceImplTest {
     @Test
     void ordenadoPorFechaTraeLosTotalesDeLosDiasDeLaPagina() {
         paginaCon(DIA_3, DIA_2);
-        when(repository.totalesPorDia(any(), any(), any(), any(), any(), any(), eq(DIA_2), eq(DIA_3)))
+        when(repository.totalesPorDia(any(), any(), any(), any(), any(), any(), any(), eq(DIA_2), eq(DIA_3)))
                 .thenReturn(List.of(
                         new Object[]{DIA_3, 4L, new BigDecimal("-12.50")},
                         new Object[]{DIA_2, 1L, null}));
@@ -52,7 +52,7 @@ class MovimientoServiceImplTest {
     void conOtroOrdenNoCalculaDias() {
         paginaCon(DIA_3, DIA_2);
         assertThat(buscar("importe").dias()).isEmpty();
-        verify(repository, never()).totalesPorDia(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(repository, never()).totalesPorDia(any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -60,18 +60,18 @@ class MovimientoServiceImplTest {
         paginaCon(DIA_3);
         buscar("categoria.nombreCategoria");
         ArgumentCaptor<Pageable> pedido = ArgumentCaptor.forClass(Pageable.class);
-        verify(repository).buscar(any(), any(), any(), any(), any(), any(), pedido.capture());
+        verify(repository).buscar(any(), any(), any(), any(), any(), any(), any(), pedido.capture());
         assertThat(pedido.getValue().getSort()).isEqualTo(Sort.by(Sort.Direction.DESC, "c.nombreCategoria", "id"));
     }
 
     @Test
     void soloOrdenaPorCamposDelMovimiento() {
         assertThatThrownBy(() -> buscar("user.password")).isInstanceOf(IllegalArgumentException.class);
-        verify(repository, never()).buscar(any(), any(), any(), any(), any(), any(), any());
+        verify(repository, never()).buscar(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     private MovimientosPageResponse buscar(String campo) {
-        return service.buscar(user, null, 1L, null, null, null,
+        return service.buscar(user, null, 1L, null, null, null, null,
                 PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, campo)));
     }
 
@@ -83,7 +83,7 @@ class MovimientoServiceImplTest {
             t.setTipoMovimiento(TipoMovimientoEnum.INGRESO);
             return t;
         }).toList();
-        when(repository.buscar(any(), any(), any(), any(), any(), any(), any()))
-                .thenAnswer(i -> new PageImpl<>(filas, i.getArgument(6), filas.size()));
+        when(repository.buscar(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenAnswer(i -> new PageImpl<>(filas, i.getArgument(7), filas.size()));
     }
 }

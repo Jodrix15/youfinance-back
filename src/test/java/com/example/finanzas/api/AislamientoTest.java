@@ -25,7 +25,7 @@ class AislamientoTest extends ApiTestBase {
             "PATCH /api/feedback/{id}/estado", "POST /api/admin/usuarios/{id}/contrasena-temporal");
 
     private static final List<String> LISTADOS = List.of(
-            "/api/cuenta", "/api/categoria", "/api/deuda", "/api/recurrente", "/api/presupuesto",
+            "/api/cuenta", "/api/categoria", "/api/categoria/usos", "/api/categoria/grupos", "/api/deuda", "/api/recurrente", "/api/presupuesto",
             "/api/inversion", "/api/inversion/cuentas", "/api/transacciones/todas", "/api/cuenta/resumen",
             "/api/inversion/resumen", "/api/deuda/resumen", "/api/ingresos/resumen", "/api/ingresos/por-categoria",
             "/api/dashboard/resumen", "/api/dashboard/gastos-categoria",
@@ -62,6 +62,7 @@ class AislamientoTest extends ApiTestBase {
         gasto = crear(ana, "/api/categoria", "{\"nombre\":\"Comida\",\"tipo\":\"GASTO\"}");
         ingreso = crear(ana, "/api/categoria", "{\"nombre\":\"Sueldo\",\"tipo\":\"INGRESO\",\"origenIngreso\":\"ACTIVO\"}");
         fondos = crear(ana, "/api/categoria", "{\"nombre\":\"Fondos\",\"tipo\":\"INVERSION\"}");
+        grupo = crear(ana, "/api/categoria/grupos", "{\"nombre\":\"Casa\",\"tipo\":\"GASTO\"}");
         crear(ana, "/api/cuenta/" + cuenta + "/transacciones", movimientoJson("INGRESO", ingreso));
         movimiento = crear(ana, "/api/cuenta/" + cuenta + "/transacciones", movimientoJson("GASTO", gasto));
         deuda = crear(ana, "/api/deuda", deudaJson());
@@ -143,6 +144,19 @@ class AislamientoTest extends ApiTestBase {
             Respuesta r = enviar(luis, HttpMethod.PATCH, "/api/transacciones", "{" + cambio + "}");
             assertThat(r.estado()).as(cambio + " " + r.cuerpo()).isIn(403, 404);
         }
+        for (String borrado : List.of(suGasto + "?destinoId=" + gasto, gasto + "?destinoId=" + suGasto)) {
+            Respuesta r = enviar(luis, HttpMethod.DELETE, "/api/categoria/" + borrado, null);
+            assertThat(r.estado()).as(borrado + " " + r.cuerpo()).isIn(403, 404);
+        }
+        prohibido("/api/categoria", "{\"nombre\":\"X\",\"tipo\":\"GASTO\",\"grupoId\":%d}".formatted(grupo));
+        for (String orden : List.of(
+                "{\"grupoId\":%d,\"categorias\":[%d]}".formatted(grupo, suGasto),
+                "{\"grupoId\":null,\"categorias\":[%d,%d]}".formatted(suGasto, gasto))) {
+            Respuesta r = enviar(luis, HttpMethod.PUT, "/api/categoria/orden",
+                    "{\"tipo\":\"GASTO\",\"grupos\":[%s]}".formatted(orden));
+            assertThat(r.estado()).as(orden + " " + r.cuerpo()).isEqualTo(409);
+        }
+        assertThat(get(luis, "/api/transacciones?categoriaId=" + gasto).<Integer>dato("$.totalElementos")).isZero();
         prohibido("/api/recurrente", recurrenteJson(gasto));
         prohibido("/api/presupuesto", presupuestoJson(gasto));
         prohibido("/api/inversion", posicionJson(fondos, suBroker));
@@ -180,6 +194,8 @@ class AislamientoTest extends ApiTestBase {
                         "{\"movimientos\":[{\"fecha\":\"2026-01-10\",\"importe\":-5,\"categoriaId\":%d}]}".formatted(gasto), cuenta),
                 new Intento(put, "/api/categoria/{id}", "{\"nombre\":\"Robada\",\"tipo\":\"GASTO\"}", gasto),
                 new Intento(delete, "/api/categoria/{id}", null, fondos),
+                new Intento(put, "/api/categoria/grupos/{id}", "{\"nombre\":\"Robado\",\"tipo\":\"GASTO\"}", grupo),
+                new Intento(delete, "/api/categoria/grupos/{id}", null, grupo),
                 new Intento(get, "/api/deuda/{id}", null, deuda),
                 new Intento(put, "/api/deuda/{id}", deudaJson(), deuda),
                 new Intento(delete, "/api/deuda/{id}", null, deuda),

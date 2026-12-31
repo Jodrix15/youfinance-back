@@ -18,4 +18,16 @@ public interface PresupuestoRepository extends JpaRepository<PresupuestoEntity, 
     List<PresupuestoEntity> findByUserIdFetch(@Param("userId") UUID userId);
 
     List<PresupuestoEntity> findByUserId(UUID userId);
+
+    /** Cuántos presupuestos tienen alguna partida de cada categoría. */
+    @Query("select pa.categoria.id, count(distinct p.id) from PresupuestoEntity p join p.partidas pa " +
+            "where p.user.id = :userId and pa.categoria is not null " +
+            "group by pa.categoria.id")
+    List<Object[]> contarPorCategoria(@Param("userId") UUID userId);
+
+    /** Presupuestos con alguna partida de la categoría, con todas sus partidas. */
+    @Query("select p from PresupuestoEntity p " +
+            "where exists (select 1 from PresupuestoPartidaEntity pa " +
+            "where pa.presupuesto = p and pa.categoria.id = :categoriaId)")
+    List<PresupuestoEntity> findConPartidasDe(@Param("categoriaId") Long categoriaId);
 }

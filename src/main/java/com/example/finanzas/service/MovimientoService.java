@@ -13,6 +13,7 @@ public interface MovimientoService {
     MovimientosPageResponse buscar(UserEntity user,
                                    TipoMovimientoEnum tipo,
                                    Long cuentaId,
+                                   Long categoriaId,
                                    Integer anio,
                                    Integer mes,
                                    String q,
