@@ -160,7 +160,7 @@ class RendimientoTest extends ApiTestBase {
         assertThat(r.<String>dato("$[0].divisa")).isEqualTo("USD");
         assertThat(r.<java.util.Map<String, Object>>dato("$[0].zonas")).hasSize(2);
         cifra(r, "$[0].zonas.EUROPA", "30.5");
-        clasificar(ana, id, "{\"zonas\":{\"EUROPA\":60,\"NORTEAMERICA\":41}}", 400);
+        clasificar(ana, id, "{\"zonas\":{\"EUROPA\":60,\"NORTEAMERICA\":50}}", 400);
         clasificar(ana, id, "{\"zonas\":{\"EUROPA\":-1}}", 400);
         clasificar(ana, id, "{\"zonas\":{\"MARTE\":10}}", 400);
         clasificar(registrar("luis"), id, "{}", 403);
@@ -168,6 +168,9 @@ class RendimientoTest extends ApiTestBase {
         enviar(ana, HttpMethod.POST, "/api/inversion/" + id + "/reparto",
                 "{\"tramos\":[{\"cuentaId\":%d,\"importe\":50}]}".formatted(otro));
         assertThat(get(ana, "/api/inversion").<List<Object>>dato("$[*].sectores.TECNOLOGIA")).hasSize(2);
+        // Los redondeos de una ficha pueden pasarse un poco: se guarda lo escrito.
+        clasificar(ana, id, "{\"zonas\":{\"EUROPA\":60.2,\"EMERGENTES\":40.1}}", 200);
+        assertThat(new BigDecimal(get(ana, "/api/inversion/" + id).<Object>dato("$.zonas.EUROPA").toString())).isEqualByComparingTo("60.2");
         clasificar(ana, id, "{\"zonas\":{\"EUROPA\":100}}", 200);
         r = get(ana, "/api/inversion/" + id);
         assertThat(r.<Object>dato("$.divisa")).isNull();

@@ -40,8 +40,8 @@ Compila antes de dar un cambio por hecho.
 
 ## Posiciones (V18)
 - Con `cantidad`, el valor es siempre cantidad × precio y no se escribe. Sin ella, se escribe a mano. `no_cotiza` = es a mano a propósito; sin cantidad ni `no_cotiza`, falta completarla.
-- El precio se escribe a mano o llega solo (`PreciosAutomaticos`, al abrir Inversiones). Solo para el usuario de `PRECIOS_USUARIO` y con `EODHD_API_KEY`: el plan de EODHD es personal y prohíbe enseñar sus datos a otros, así que no lo abras a más usuarios. 20 consultas al día, una por ISIN, entre todos los entornos.
-- El precio automático nunca pisa uno a mano de ese día o posterior, ni se convierte de otra divisa, ni se aplica si es más del doble o menos de la mitad del que había.
+- El precio se escribe a mano o, con `precio_automatico` (V21), es el último cierre de su ISIN (`PreciosAutomaticos`, al abrir Inversiones). Solo para el usuario de `PRECIOS_USUARIO` y con `EODHD_API_KEY`: el plan de EODHD es personal y prohíbe enseñar sus datos a otros, así que no lo abras a más usuarios. 20 consultas al día, una por ISIN, entre todos los entornos.
+- Solo cambian solas las posiciones con «Precio automático». Escribir un precio las pasa a mano; comprar o vender, no, y siguen valiendo el último cierre. No se convierte de otra divisa ni se aplica un cierre de más del doble o menos de la mitad del que había.
 - Todo cambio de precio pasa por `HistorialPrecios`, que guarda el del día en `inversion_precio`.
 - La variación de un periodo sale de los precios, no del dinero metido. Sin dos precios de días distintos es null («no se sabe»), nunca 0.
 - Comprar, vender, aportar o retirar guarda una fila en `inversion_operacion`, que sigue aunque la posición se venda o se borre: por eso `inversion_id` no es clave foránea. No hay filas de antes de la V18 ni se inventan.
@@ -65,7 +65,7 @@ Compila antes de dar un cambio por hecho.
 - Todo lo que cambie el valor de una posición sin ser ganancia guarda su `inversion_flujo`: las compras y ventas, solas, con `HistorialInversiones.registrarOperacion`; altas, bajas, cambios de cuenta y correcciones de cantidad, con `apuntarEntrada` o `apuntarCambio`. Si falta, sale una ganancia falsa.
 - `users.rendimiento_desde`: de antes de ese día no se sabe y no se calcula. Null = se sabe todo.
 - Dos rentabilidades: la de las inversiones (TWR, no influye cuándo se aporta) y la del dinero (TIR). Al año, solo con un año o más de datos.
-- Divisa, zonas y sectores los escribe el usuario. No llegan a 100 = el resto está sin indicar. La divisa no convierte importes.
+- Divisa, zonas y sectores los escribe el usuario. No llegan a 100 = el resto está sin indicar. Se admite hasta 105, porque las fichas redondean: se guarda lo escrito y el front lo reparte sobre 100. La divisa no convierte importes.
 
 ## Patrimonio pasado (sección Cuentas)
 - Lo calcula `PatrimonioServiceImpl`. Un valor que no se sabe es null, nunca 0.

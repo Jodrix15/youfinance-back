@@ -78,6 +78,10 @@ public class InversionEntity {
     @Column(name = "no_cotiza", nullable = false)
     private boolean noCotiza;
 
+    /** Lo ha elegido el usuario: el precio es el último cierre de su ISIN (PreciosAutomaticos). */
+    @Column(name = "precio_automatico", nullable = false)
+    private boolean precioAutomatico;
+
     /** Divisa de lo que hay dentro; null = sin indicar. Los importes no se convierten. */
     @Enumerated(EnumType.STRING)
     @Column(name = "divisa", length = 4)

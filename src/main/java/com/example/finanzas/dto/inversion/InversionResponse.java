@@ -32,6 +32,8 @@ public record InversionResponse(
         LocalDate precioFecha,
         BigDecimal precioMedio,
         boolean noCotiza,
+        // True = el precio llega solo; false = a mano.
+        boolean precioAutomatico,
         // Null = sin indicar.
         DivisaEnum divisa,
         // Porcentaje de cada una; lo que falta hasta 100 está sin indicar.
@@ -58,6 +60,7 @@ public record InversionResponse(
                 inversion.getPrecioFecha(),
                 inversion.getPrecioMedio(),
                 inversion.isNoCotiza(),
+                inversion.isPrecioAutomatico(),
                 inversion.getDivisa(),
                 Map.copyOf(inversion.getZonas()),
                 Map.copyOf(inversion.getSectores())

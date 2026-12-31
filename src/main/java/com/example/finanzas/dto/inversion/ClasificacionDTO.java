@@ -11,7 +11,7 @@ import java.util.Map;
  * Divisa, zonas y sectores de una posición. Sustituye a lo que hubiera.
  *
  * @param divisa   null = sin indicar.
- * @param zonas    porcentaje de cada una; pueden sumar menos de 100, nunca más. Null = ninguna indicada.
+ * @param zonas    porcentaje de cada una; pueden sumar menos de 100, o algo más por los redondeos de la ficha. Null = ninguna indicada.
  * @param sectores igual que las zonas.
  */
 public record ClasificacionDTO(

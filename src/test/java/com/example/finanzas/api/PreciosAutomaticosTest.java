@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
@@ -41,6 +42,7 @@ class PreciosAutomaticosTest extends ApiTestBase {
     @Autowired HistorialPrecios precios;
     @Autowired HistorialInversiones historial;
     @Autowired TransactionTemplate transaccion;
+    @Autowired PreciosAutomaticos deLaApp;
 
     private HttpServer servidor;
     private final Map<String, String> respuestas = new HashMap<>();
@@ -70,6 +72,8 @@ class PreciosAutomaticosTest extends ApiTestBase {
     @AfterEach
     void parar() {
         servidor.stop(0);
+        ReflectionTestUtils.setField(deLaApp, "usuario", "");
+        ((Map<?, ?>) ReflectionTestUtils.getField(deLaApp, "deHoy")).clear();
     }
 
     @Test
@@ -94,15 +98,15 @@ class PreciosAutomaticosTest extends ApiTestBase {
     }
 
     @Test
-    void noPisaUnPrecioAManoDeHoyNiGastaUnaConsulta() throws Exception {
-        posicion(UNO, HOY);
+    void noTocaLasQueVanAManoNiGastaConsultas() throws Exception {
+        long id = posicion(UNO, HOY.minusDays(9));
+        sql.update("update inversion set precio_automatico = 0 where id = ?", id);
         assertThat(actualizar(servicio(ana.usuario(), 20), ana).actualizadas()).isZero();
         assertThat(pedidos).isEmpty();
     }
 
     @Test
-    void diceCualesSeQuedanAManoYPorQue() throws Exception {
-        long sinIsin = posicion("BTC", HOY.minusDays(9));
+    void diceACualesNoLesLlegaYPorQue() throws Exception {
         long enDolares = posicion(DOS, HOY.minusDays(8));
         long distinto = posicion(UNO, HOY.minusDays(7));
         long desconocido = posicion("LU0000000001", HOY.minusDays(6));
@@ -113,7 +117,6 @@ class PreciosAutomaticosTest extends ApiTestBase {
         PreciosAutomaticosResponse r = actualizar(servicio(ana.usuario(), 20), ana);
         assertThat(r.actualizadas()).isZero();
         assertThat(r.sinPrecio()).extracting("inversionId", "motivo").containsExactlyInAnyOrder(
-                org.assertj.core.groups.Tuple.tuple(sinIsin, Motivo.SIN_ISIN),
                 org.assertj.core.groups.Tuple.tuple(enDolares, Motivo.OTRA_DIVISA),
                 org.assertj.core.groups.Tuple.tuple(distinto, Motivo.MUY_DISTINTO),
                 org.assertj.core.groups.Tuple.tuple(desconocido, Motivo.NO_ENCONTRADO));
@@ -151,11 +154,61 @@ class PreciosAutomaticosTest extends ApiTestBase {
         assertThat(r.<Boolean>dato("$.activo")).isFalse();
     }
 
+    @Test
+    void elegirPrecioAutomaticoYVolverAMano() throws Exception {
+        ReflectionTestUtils.setField(deLaApp, "usuario", ana.usuario());
+        ReflectionTestUtils.setField(deLaApp, "proveedor", proveedor());
+        respuestas.put(UNO, "[" + mercado("AS", "EUR", UNO, true, "12.5", CIERRE) + "]");
+        Respuesta r = get(ana, "/api/inversion/precio-encontrado?codigo=" + UNO.toLowerCase());
+        assertThat(new BigDecimal(r.<Object>dato("$.precio").toString())).isEqualByComparingTo("12.5");
+        assertThat(get(ana, "/api/inversion/precio-encontrado?codigo=BTC").<String>dato("$.motivo")).isEqualTo("NO_ENCONTRADO");
+
+        // Alta: el precio lo pone la app.
+        long id = crear(ana, "/api/inversion", """
+                {"categoriaId":%d,"nombre":"Mundo","capitalAportado":100,"cuentaId":%d,"cantidad":10,"codigo":"%s","precioAutomatico":true}"""
+                .formatted(fondos, broker, UNO));
+        estado(id, true, "125", CIERRE);
+        // Comprar más caro no cambia el precio: vale el cierre.
+        assertThat(enviar(ana, HttpMethod.POST, "/api/inversion/" + id + "/operaciones",
+                "{\"tipo\":\"COMPRA\",\"cantidad\":2,\"precio\":14,\"desdeEfectivo\":false}").estado()).isLessThan(300);
+        estado(id, true, "150", CIERRE);
+        editar(id, "{\"precio\":13}", 200);
+        estado(id, false, "156", HOY);
+        // Al volver a automático manda el cierre, aunque el de a mano sea de hoy.
+        editar(id, "{\"precioAutomatico\":true}", 200);
+        estado(id, true, "150", CIERRE);
+        editar(id, "{\"cantidad\":4}", 200);
+        estado(id, true, "50", CIERRE);
+        // Un código sin precio no se guarda.
+        editar(id, "{\"codigo\":\"" + DOS + "\"}", 400);
+        estado(id, true, "50", CIERRE);
+        editar(id, "{\"noCotiza\":true,\"valorActual\":60}", 200);
+        assertThat(get(ana, "/api/inversion/" + id).<Boolean>dato("$.precioAutomatico")).isFalse();
+        // Y quien no los tiene activados no puede elegirlos.
+        ReflectionTestUtils.setField(deLaApp, "usuario", "otra-persona");
+        editar(id, "{\"precioAutomatico\":true,\"cantidad\":1,\"codigo\":\"" + UNO + "\"}", 400);
+    }
+
     // ── Apoyo ──
 
+    private void editar(long id, String json, int esperado) throws Exception {
+        Respuesta r = enviar(ana, HttpMethod.PUT, "/api/inversion/" + id, json);
+        assertThat(r.estado()).as(r.cuerpo()).isEqualTo(esperado);
+    }
+
+    private void estado(long id, boolean automatico, String valor, LocalDate fecha) throws Exception {
+        Respuesta r = get(ana, "/api/inversion/" + id);
+        assertThat(r.<Boolean>dato("$.precioAutomatico")).isEqualTo(automatico);
+        assertThat(new BigDecimal(r.<Object>dato("$.capitalTotal").toString())).isEqualByComparingTo(valor);
+        assertThat(r.<String>dato("$.precioFecha")).isEqualTo(fecha.toString());
+    }
+
+    private EodhdPrecios proveedor() {
+        return new EodhdPrecios("clave-de-prueba", "http://127.0.0.1:" + servidor.getAddress().getPort());
+    }
+
     private PreciosAutomaticos servicio(String usuario, int limite) {
-        EodhdPrecios proveedor = new EodhdPrecios("clave-de-prueba", "http://127.0.0.1:" + servidor.getAddress().getPort());
-        return new PreciosAutomaticos(proveedor, inversiones, precios, historial, transaccion, usuario, limite);
+        return new PreciosAutomaticos(proveedor(), inversiones, precios, historial, transaccion, usuario, limite);
     }
 
     private PreciosAutomaticosResponse actualizar(PreciosAutomaticos servicio, Sesion sesion) {
@@ -166,7 +219,7 @@ class PreciosAutomaticosTest extends ApiTestBase {
         long id = crear(ana, "/api/inversion", """
                 {"categoriaId":%d,"nombre":"P %s","capitalAportado":100,"cuentaId":%d,"cantidad":10,"precio":10,"codigo":"%s"}"""
                 .formatted(fondos, codigo, broker, codigo));
-        sql.update("update inversion set precio_fecha = ? where id = ?", precioFecha, id);
+        sql.update("update inversion set precio_automatico = 1, precio_fecha = ? where id = ?", precioFecha, id);
         return id;
     }
 

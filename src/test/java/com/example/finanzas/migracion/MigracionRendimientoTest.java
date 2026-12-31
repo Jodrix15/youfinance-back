@@ -13,7 +13,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * V20 sobre una base con datos: ninguna tabla cambia y el rendimiento se cuenta desde hoy.
+ * V20 y V21 sobre una base con datos: ninguna tabla cambia y el rendimiento se cuenta desde hoy.
  * Usa una base propia (rendimiento_migracion_test) que borra y crea en cada ejecución.
  */
 @EnabledIfEnvironmentVariable(named = "TEST_DATASOURCE_URL", matches = "jdbc:mysql://[^/]+/\\w+_test(\\?.*)?")
@@ -48,11 +48,12 @@ class MigracionRendimientoTest {
         assertThat(antes.get("inversion")).hasSize(4);
         assertThat(antes.get("inversion_valor")).hasSize(3);
 
-        Flyway.configure().dataSource(base).target("20").load().migrate();
+        Flyway.configure().dataSource(base).target("21").load().migrate();
 
         antes.forEach((tabla, filas) ->
                 assertThat(filas(sql, columnas, tabla)).as(tabla).isEqualTo(filas));
         assertThat(sql.queryForObject("select count(*) from inversion where divisa is null", Integer.class)).isEqualTo(4);
+        assertThat(sql.queryForObject("select count(*) from inversion where precio_automatico = 0", Integer.class)).isEqualTo(4);
         assertThat(sql.queryForObject("select count(*) from inversion_flujo", Integer.class)).isZero();
         assertThat(sql.queryForObject("select count(*) from users where rendimiento_desde = curdate()", Integer.class)).isEqualTo(2);
     }

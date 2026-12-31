@@ -110,7 +110,7 @@ class InversionServiceImplTest {
 
     @Test
     void altaDesdeEfectivoDescuentaDeLaCuenta() {
-        service.add(new InversionDTO(3L, "MSCI World", new BigDecimal("200"), new BigDecimal("210"), 10L, true, null, null, null, null, null), user);
+        service.add(new InversionDTO(3L, "MSCI World", new BigDecimal("200"), new BigDecimal("210"), 10L, true, null, null, null, null, null, null), user);
         TransaccionEntity t = apunte();
         igual("-200", t.getImporte());
         assertEquals(TipoMovimientoEnum.INVERSION, t.getTipoMovimiento());
@@ -119,7 +119,7 @@ class InversionServiceImplTest {
 
     @Test
     void altaDesdeEfectivoSinSaldoSuficienteFalla() {
-        InversionDTO dto = new InversionDTO(3L, null, new BigDecimal("500.01"), BigDecimal.TEN, 10L, true, null, null, null, null, null);
+        InversionDTO dto = new InversionDTO(3L, null, new BigDecimal("500.01"), BigDecimal.TEN, 10L, true, null, null, null, null, null, null);
         assertThrows(IllegalArgumentException.class, () -> service.add(dto, user));
         verify(repository, never()).save(any());
         verify(transaccionRepository, never()).save(any());
@@ -127,21 +127,21 @@ class InversionServiceImplTest {
 
     @Test
     void altaDeUnaPosicionQueYaTeniasNoMueveEfectivo() {
-        service.add(new InversionDTO(3L, null, BigDecimal.TEN, BigDecimal.TEN, 10L, false, null, null, null, null, null), user);
+        service.add(new InversionDTO(3L, null, BigDecimal.TEN, BigDecimal.TEN, 10L, false, null, null, null, null, null, null), user);
         verify(transaccionRepository, never()).save(any());
     }
 
     @Test
     void noSePuedePonerEnUnaCuentaCorriente() {
         cuenta(11L, TipoCuentaEnum.CORRIENTE, "500");
-        InversionDTO dto = new InversionDTO(3L, null, BigDecimal.TEN, BigDecimal.TEN, 11L, false, null, null, null, null, null);
+        InversionDTO dto = new InversionDTO(3L, null, BigDecimal.TEN, BigDecimal.TEN, 11L, false, null, null, null, null, null, null);
         assertThrows(IllegalArgumentException.class, () -> service.add(dto, user));
     }
 
     @Test
     void aportarSumaAAportadoYValor() {
         InversionEntity i = posicion("100", "150");
-        service.actualizar(1L, new ActualizarInversionDTO(new BigDecimal("50"), null, true, null, null, null, null, null, null, null), user);
+        service.actualizar(1L, new ActualizarInversionDTO(new BigDecimal("50"), null, true, null, null, null, null, null, null, null, null), user);
         igual("150", i.getCapitalAportado());
         igual("200", i.getCapitalTotal());
         igual("-50", apunte().getImporte());
@@ -151,14 +151,14 @@ class InversionServiceImplTest {
     void laAportacionLlevaLaFechaIndicadaOLaDeHoy() {
         posicion("100", "150");
         LocalDate dia = LocalDate.of(2026, 3, 5);
-        service.actualizar(1L, new ActualizarInversionDTO(BigDecimal.TEN, null, true, null, dia, null, null, null, null, null), user);
+        service.actualizar(1L, new ActualizarInversionDTO(BigDecimal.TEN, null, true, null, dia, null, null, null, null, null, null), user);
         assertEquals(dia, apunte().getFechaTransaccion());
         verify(historial).desplazar(user, broker, dia, BigDecimal.TEN);
         clearInvocations(transaccionRepository);
-        service.actualizar(1L, new ActualizarInversionDTO(BigDecimal.TEN, null, true, null, null, null, null, null, null, null), user);
+        service.actualizar(1L, new ActualizarInversionDTO(BigDecimal.TEN, null, true, null, null, null, null, null, null, null, null), user);
         assertEquals(LocalDate.now(), apunte().getFechaTransaccion());
         clearInvocations(transaccionRepository);
-        service.add(new InversionDTO(3L, null, BigDecimal.TEN, BigDecimal.TEN, 10L, true, dia, null, null, null, null), user);
+        service.add(new InversionDTO(3L, null, BigDecimal.TEN, BigDecimal.TEN, 10L, true, dia, null, null, null, null, null), user);
         assertEquals(dia, apunte().getFechaTransaccion());
     }
 
@@ -166,7 +166,7 @@ class InversionServiceImplTest {
     void elValorActualMandaSobreLaAportacion() {
         InversionEntity i = posicion("100", "150");
         service.actualizar(1L, new ActualizarInversionDTO(
-                new BigDecimal("50"), new BigDecimal("180"), false, null, null, null, null, null, null, null), user);
+                new BigDecimal("50"), new BigDecimal("180"), false, null, null, null, null, null, null, null, null), user);
         igual("150", i.getCapitalAportado());
         igual("180", i.getCapitalTotal());
         igual("30", i.getPlusvalia());
@@ -240,7 +240,7 @@ class InversionServiceImplTest {
 
     private static ActualizarInversionDTO valoracion(String valor, String cantidad, String precio, Boolean noCotiza) {
         return new ActualizarInversionDTO(null, valor == null ? null : new BigDecimal(valor), null, null, null, null, null,
-                cantidad == null ? null : new BigDecimal(cantidad), precio == null ? null : new BigDecimal(precio), noCotiza);
+                cantidad == null ? null : new BigDecimal(cantidad), precio == null ? null : new BigDecimal(precio), noCotiza, null);
     }
 
     @Test
@@ -269,7 +269,7 @@ class InversionServiceImplTest {
         InversionEntity i = conCantidad("100");
         assertThrows(IllegalArgumentException.class, () -> service.actualizar(1L, valoracion("99", null, null, null), user));
         assertThrows(IllegalArgumentException.class, () -> service.actualizar(1L, new ActualizarInversionDTO(
-                BigDecimal.TEN, null, true, null, null, null, null, null, null, null), user));
+                BigDecimal.TEN, null, true, null, null, null, null, null, null, null, null), user));
         igual("150", i.getCapitalTotal());
 
         // Salvo que deje de cotizar: entonces pierde la cantidad y el precio.
