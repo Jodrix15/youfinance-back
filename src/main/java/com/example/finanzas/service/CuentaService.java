@@ -4,6 +4,7 @@ import com.example.finanzas.dto.cuenta.CuentaDTO;
 import com.example.finanzas.dto.cuenta.ResumenCuentaResponse;
 import com.example.finanzas.dto.cuenta.TransaccionDTO;
 import com.example.finanzas.dto.movimiento.EditarMovimientosDTO;
+import com.example.finanzas.dto.movimiento.PartirMovimientoDTO;
 import com.example.finanzas.model.CuentaEntity;
 import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.UserEntity;
@@ -54,4 +55,7 @@ public interface CuentaService {
 
     /** Borra varios movimientos a la vez: o se borran todos o ninguno. */
     void borrarMovimientos(List<Long> ids, UserEntity user);
+
+    /** Cambia un gasto o un ingreso por varios que suman lo mismo, cada uno con su categoría. */
+    void partirMovimiento(Long id, List<PartirMovimientoDTO.Parte> partes, UserEntity user);
 }
