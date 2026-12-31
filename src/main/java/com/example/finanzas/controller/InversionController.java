@@ -3,6 +3,8 @@ package com.example.finanzas.controller;
 import com.example.finanzas.dto.inversion.ActualizarInversionDTO;
 import com.example.finanzas.dto.inversion.AsignarCuentaDTO;
 import com.example.finanzas.dto.inversion.CuentaInversionResponse;
+import com.example.finanzas.dto.inversion.OperacionInversionDTO;
+import com.example.finanzas.dto.inversion.PreciosResponse;
 import com.example.finanzas.dto.inversion.RendimientoMesResponse;
 import com.example.finanzas.dto.inversion.RepartirInversionDTO;
 import com.example.finanzas.dto.inversion.RetiradaDTO;
@@ -10,8 +12,10 @@ import com.example.finanzas.dto.inversion.DistribucionCategoriaResponse;
 import com.example.finanzas.dto.inversion.InversionDTO;
 import com.example.finanzas.dto.inversion.InversionResponse;
 import com.example.finanzas.dto.inversion.ResumenInversionResponse;
+import com.example.finanzas.dto.inversion.VariacionesResponse;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.service.InversionService;
+import com.example.finanzas.service.PatrimonioService.Rango;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -20,6 +24,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/inversion")
@@ -64,6 +69,30 @@ public class InversionController {
                                                         @PathVariable Long id,
                                                         @AuthenticationPrincipal UserEntity user) {
         return ResponseEntity.ok(InversionResponse.from(inversionService.actualizar(id, actualizarInversionDTO, user)));
+    }
+
+    /** Compra o venta. 204 si se vende entera, porque la posición deja de existir. */
+    @PostMapping("/{id}/operaciones")
+    public ResponseEntity<InversionResponse> operar(@PathVariable Long id,
+                                                    @Valid @RequestBody OperacionInversionDTO dto,
+                                                    @AuthenticationPrincipal UserEntity user) {
+        return inversionService.operar(id, dto, user)
+                .map(i -> ResponseEntity.ok(InversionResponse.from(i)))
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @GetMapping("/variaciones")
+    public ResponseEntity<VariacionesResponse> getVariaciones(@RequestParam(defaultValue = "M3") Rango rango,
+                                                              @RequestParam(required = false) Set<Long> cuentas,
+                                                              @AuthenticationPrincipal UserEntity user) {
+        return ResponseEntity.ok(inversionService.getVariaciones(rango, cuentas == null ? Set.of() : cuentas, user));
+    }
+
+    @GetMapping("/{id}/precios")
+    public ResponseEntity<PreciosResponse> getPrecios(@PathVariable Long id,
+                                                      @RequestParam(defaultValue = "M3") Rango rango,
+                                                      @AuthenticationPrincipal UserEntity user) {
+        return ResponseEntity.ok(inversionService.getPrecios(id, rango, user));
     }
 
     @DeleteMapping("/{id}")

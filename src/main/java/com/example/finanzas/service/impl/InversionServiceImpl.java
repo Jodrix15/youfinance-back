@@ -5,13 +5,18 @@ import com.example.finanzas.dto.inversion.ActualizarInversionDTO;
 import com.example.finanzas.dto.inversion.CuentaInversionResponse;
 import com.example.finanzas.dto.inversion.DistribucionCategoriaResponse;
 import com.example.finanzas.dto.inversion.InversionDTO;
+import com.example.finanzas.dto.inversion.OperacionInversionDTO;
+import com.example.finanzas.dto.inversion.OperacionInversionDTO.Tipo;
+import com.example.finanzas.dto.inversion.PreciosResponse;
 import com.example.finanzas.dto.inversion.RendimientoMesResponse;
 import com.example.finanzas.dto.inversion.RepartirInversionDTO;
 import com.example.finanzas.dto.inversion.ResumenInversionResponse;
 import com.example.finanzas.dto.inversion.RetiradaDTO;
+import com.example.finanzas.dto.inversion.VariacionesResponse;
 import com.example.finanzas.model.CategoriaEntity;
 import com.example.finanzas.model.CuentaEntity;
 import com.example.finanzas.model.InversionEntity;
+import com.example.finanzas.model.InversionOperacionEntity;
 import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
@@ -20,6 +25,7 @@ import com.example.finanzas.repository.InversionRepository;
 import com.example.finanzas.repository.TransaccionRepository;
 import com.example.finanzas.service.CuentaService;
 import com.example.finanzas.service.InversionService;
+import com.example.finanzas.service.PatrimonioService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
@@ -33,8 +39,13 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Posiciones de inversión y cuentas de inversión.
@@ -47,6 +58,9 @@ import java.util.stream.Collectors;
  * INVERSION positivo (venta: la posición baja y el efectivo sube) seguido de
  * una transferencia a la cuenta destino. Así el patrimonio total no cambia por
  * mover dinero entre efectivo y posiciones.
+ *
+ * <p>Valor: una posición con cantidad vale siempre cantidad × precio; sin ella,
+ * lo que escribió el usuario. Quien cambie una de las dos cosas revalora.
  */
 @Service
 @RequiredArgsConstructor
@@ -57,6 +71,10 @@ public class InversionServiceImpl implements InversionService {
     private final TransaccionRepository transaccionRepository;
     private final CuentaService cuentaService;
     private final HistorialInversiones historial;
+    private final HistorialPrecios precios;
+
+    /** Decimales de la cantidad en la base de datos. */
+    private static final int DECIMALES_CANTIDAD = 10;
 
     public InversionEntity getInversionById(Long id, UserEntity user){
         InversionEntity inversion = repository.findById(id)
@@ -76,7 +94,19 @@ public class InversionServiceImpl implements InversionService {
         inversion.setCategoria(resolverCategoria(inversionDTO.categoriaId(), user));
         inversion.setNombre(limpiarNombre(inversionDTO.nombre()));
         inversion.setCapitalAportado(inversionDTO.capitalAportado());
-        inversion.setCapitalTotal(inversionDTO.capitalTotal());
+        inversion.setCodigo(limpiarCodigo(inversionDTO.codigo()));
+        if (inversionDTO.cantidad() != null || inversionDTO.precio() != null) {
+            exigirCantidadYPrecio(inversionDTO.cantidad(), inversionDTO.precio());
+            inversion.setCantidad(inversionDTO.cantidad());
+            inversion.setPrecio(inversionDTO.precio());
+            inversion.setPrecioFecha(LocalDate.now());
+            inversion.valorarPorPrecio();
+        } else if (inversionDTO.capitalTotal() == null) {
+            throw new IllegalArgumentException("Indica el valor actual o la cantidad y el precio");
+        } else {
+            inversion.setCapitalTotal(inversionDTO.capitalTotal());
+            inversion.setNoCotiza(Boolean.TRUE.equals(inversionDTO.noCotiza()));
+        }
 
         CuentaEntity cuenta = inversionDTO.cuentaId() != null
                 ? cargarCuentaAbierta(inversionDTO.cuentaId(), user)
@@ -85,49 +115,238 @@ public class InversionServiceImpl implements InversionService {
 
         if (cuenta != null && Boolean.TRUE.equals(inversionDTO.desdeEfectivo())) {
             exigirEfectivo(cuenta, inversionDTO.capitalAportado());
-            InversionEntity guardada = repository.save(inversion);
-            registrarApunte(user, cuenta, guardada, inversionDTO.capitalAportado().negate(),
-                    "Aportación a " + guardada.getNombreVisible(), fechaOHoy(inversionDTO.fecha()));
+            InversionEntity guardada = guardarNueva(inversion);
+            InversionOperacionEntity operacion = operacion(Tipo.COMPRA, guardada, fechaOHoy(inversionDTO.fecha()),
+                    inversionDTO.capitalAportado());
+            // El precio al que se compró no se ha dicho: el que hay es el de hoy.
+            operacion.setCantidad(guardada.getCantidad());
+            operacion.setTransaccion(registrarApunte(user, cuenta, guardada, inversionDTO.capitalAportado().negate(),
+                    "Aportación a " + guardada.getNombreVisible(), operacion.getFecha()));
+            historial.registrarOperacion(operacion, guardada);
             historial.desplazar(user, cuenta, inversionDTO.fecha(), inversionDTO.capitalAportado());
             historial.registrarHoy(user);
             return guardada;
         }
-        return guardarYApuntar(inversion, user);
+        InversionEntity guardada = guardarNueva(inversion);
+        historial.registrarHoy(user);
+        return guardada;
+    }
+
+    private InversionEntity guardarNueva(InversionEntity inversion) {
+        InversionEntity guardada = repository.save(inversion);
+        if (guardada.tieneCantidad()) {
+            precios.apuntar(guardada, guardada.getPrecioFecha(), guardada.getPrecio());
+        }
+        return guardada;
     }
 
     @Transactional
     public InversionEntity actualizar(Long id, ActualizarInversionDTO dto, UserEntity user){
         InversionEntity inversion = getInversionById(id, user);
 
-        if (dto.aportacion() == null && dto.valorActual() == null && dto.nombre() == null) {
-            throw new IllegalArgumentException("Debes indicar una aportación, un valor actual o un nombre");
+        if (Stream.of(dto.aportacion(), dto.valorActual(), dto.nombre(), dto.categoriaId(), dto.codigo(),
+                dto.cantidad(), dto.precio(), dto.noCotiza()).allMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("No has indicado ningún cambio");
         }
 
         if (dto.nombre() != null) {
             inversion.setNombre(limpiarNombre(dto.nombre()));
         }
+        if (dto.categoriaId() != null) {
+            inversion.setCategoria(resolverCategoria(dto.categoriaId(), user));
+        }
+        if (dto.codigo() != null) {
+            inversion.setCodigo(limpiarCodigo(dto.codigo()));
+        }
 
         // 1) Nueva aportación: suma al capital aportado y al total.
         if (dto.aportacion() != null && dto.aportacion().signum() > 0) {
-            // Si sale del efectivo de la cuenta, se registra el movimiento.
-            if (inversion.getCuenta() != null && Boolean.TRUE.equals(dto.desdeEfectivo())) {
-                CuentaEntity cuenta = cuentaService.getCuenta(inversion.getCuenta().getId(), user);
-                exigirEfectivo(cuenta, dto.aportacion());
-                registrarApunte(user, cuenta, inversion, dto.aportacion().negate(),
-                        "Aportación a " + inversion.getNombreVisible(), fechaOHoy(dto.fecha()));
-                // En el histórico, el dinero está en la posición desde ese día.
-                historial.desplazar(user, cuenta, dto.fecha(), dto.aportacion());
+            if (inversion.tieneCantidad()) {
+                throw new IllegalArgumentException("Esta posición tiene cantidad: apúntalo como una compra");
             }
-            inversion.setCapitalAportado(inversion.getCapitalAportado().add(dto.aportacion()));
+            InversionOperacionEntity operacion = operacion(Tipo.COMPRA, inversion, fechaOHoy(dto.fecha()), dto.aportacion());
+            poner(inversion, operacion, Boolean.TRUE.equals(dto.desdeEfectivo()), user);
             inversion.setCapitalTotal(inversion.getCapitalTotal().add(dto.aportacion()));
         }
 
-        // 2) Valor actual: fija el capital total al valor observado ahora.
+        // 2) Cómo se valora: cantidad × precio, o un valor escrito a mano.
+        valorar(inversion, dto);
+        return guardarYApuntar(inversion, user);
+    }
+
+    private void valorar(InversionEntity inversion, ActualizarInversionDTO dto) {
+        boolean conPrecio = dto.cantidad() != null || dto.precio() != null;
+        boolean noCotiza = Boolean.TRUE.equals(dto.noCotiza());
+        if (conPrecio) {
+            if (noCotiza || dto.valorActual() != null) {
+                throw new IllegalArgumentException("Indica la cantidad y el precio, o el valor, pero no las dos cosas");
+            }
+            BigDecimal cantidad = dto.cantidad() != null ? dto.cantidad() : inversion.getCantidad();
+            BigDecimal precio = dto.precio() != null ? dto.precio() : inversion.getPrecio();
+            exigirCantidadYPrecio(cantidad, precio);
+            inversion.setCantidad(cantidad);
+            inversion.setNoCotiza(false);
+            if (dto.precio() != null) {
+                precios.apuntar(inversion, LocalDate.now(), precio);
+            }
+            inversion.valorarPorPrecio();
+            return;
+        }
+        if (noCotiza && inversion.tieneCantidad()) {
+            inversion.setCantidad(null);
+            inversion.setPrecio(null);
+            inversion.setPrecioFecha(null);
+            precios.borrar(inversion);
+        }
+        if (dto.noCotiza() != null) {
+            inversion.setNoCotiza(noCotiza);
+        }
         if (dto.valorActual() != null) {
+            if (inversion.tieneCantidad()) {
+                throw new IllegalArgumentException("El valor de esta posición sale de su cantidad y su precio");
+            }
             inversion.setCapitalTotal(dto.valorActual());
         }
+    }
 
-        return guardarYApuntar(inversion, user);
+    /** Una operación de hoy o del día que fue: por unidades si la posición tiene cantidad; si no, por importe. */
+    private static InversionOperacionEntity operacion(Tipo tipo, InversionEntity inversion, LocalDate fecha,
+                                                      BigDecimal importe) {
+        boolean compra = tipo == Tipo.COMPRA;
+        InversionOperacionEntity operacion = new InversionOperacionEntity();
+        operacion.setTipo(inversion.tieneCantidad()
+                ? (compra ? InversionOperacionEntity.Tipo.COMPRA : InversionOperacionEntity.Tipo.VENTA)
+                : (compra ? InversionOperacionEntity.Tipo.APORTACION : InversionOperacionEntity.Tipo.RETIRADA));
+        operacion.setFecha(fecha);
+        operacion.setImporte(importe);
+        return operacion;
+    }
+
+    private static BigDecimal gastos(InversionOperacionEntity operacion) {
+        return Stream.of(operacion.getComision(), operacion.getImpuestos())
+                .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
+     * Suma al aportado lo que ha costado, con sus gastos, y, si sale del efectivo
+     * de la cuenta, registra el movimiento.
+     */
+    private void poner(InversionEntity inversion, InversionOperacionEntity operacion, boolean desdeEfectivo,
+                       UserEntity user) {
+        BigDecimal coste = operacion.getImporte().add(gastos(operacion));
+        if (inversion.getCuenta() != null && desdeEfectivo) {
+            CuentaEntity cuenta = cuentaService.getCuenta(inversion.getCuenta().getId(), user);
+            exigirEfectivo(cuenta, coste);
+            operacion.setTransaccion(registrarApunte(user, cuenta, inversion, coste.negate(),
+                    (inversion.tieneCantidad() ? "Compra de " : "Aportación a ") + inversion.getNombreVisible(),
+                    operacion.getFecha()));
+            // En el histórico, el dinero está en la posición desde ese día.
+            historial.desplazar(user, cuenta, operacion.getFecha(), operacion.getImporte());
+        }
+        inversion.setCapitalAportado(inversion.getCapitalAportado().add(coste));
+        historial.registrarOperacion(operacion, inversion);
+    }
+
+    /**
+     * Vender baja el aportado en la misma proporción que lo vendido: así la
+     * rentabilidad (%) de lo que queda no cambia por vender una parte. Devuelve lo que baja.
+     */
+    private static BigDecimal quitarAportado(InversionEntity inversion, BigDecimal parte, BigDecimal total) {
+        BigDecimal proporcion = parte.divide(total, 10, RoundingMode.HALF_UP);
+        BigDecimal baja = inversion.getCapitalAportado().multiply(proporcion).setScale(2, RoundingMode.HALF_UP);
+        inversion.setCapitalAportado(inversion.getCapitalAportado().subtract(baja));
+        return baja;
+    }
+
+    @Transactional
+    public Optional<InversionEntity> operar(Long id, OperacionInversionDTO dto, UserEntity user) {
+        InversionEntity inversion = getInversionById(id, user);
+        LocalDate fecha = fechaOHoy(dto.fecha());
+        if (fecha.isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("La fecha no puede ser futura");
+        }
+        boolean conCantidad = inversion.tieneCantidad();
+        if (conCantidad) {
+            exigirCantidadYPrecio(dto.cantidad(), dto.precio());
+        } else if (dto.importe() == null) {
+            throw new IllegalArgumentException("Indica el importe");
+        }
+        BigDecimal importe = conCantidad
+                ? dto.cantidad().multiply(dto.precio()).setScale(2, RoundingMode.HALF_UP)
+                : dto.importe();
+        if (importe.signum() == 0) {
+            throw new IllegalArgumentException("El importe de la operación no llega a un céntimo");
+        }
+
+        InversionOperacionEntity operacion = operacion(dto.tipo(), inversion, fecha, importe);
+        operacion.setCantidad(conCantidad ? dto.cantidad() : null);
+        operacion.setPrecio(conCantidad ? dto.precio() : null);
+        operacion.setComision(dto.comision());
+        operacion.setImpuestos(dto.impuestos());
+
+        boolean queda = true;
+        if (dto.tipo() == Tipo.COMPRA) {
+            poner(inversion, operacion, !Boolean.FALSE.equals(dto.desdeEfectivo()), user);
+            if (conCantidad) {
+                inversion.setCantidad(inversion.getCantidad().add(dto.cantidad()));
+            } else {
+                inversion.setCapitalTotal(inversion.getCapitalTotal().add(importe));
+            }
+        } else {
+            BigDecimal hay = conCantidad ? inversion.getCantidad() : inversion.getCapitalTotal();
+            BigDecimal parte = conCantidad ? dto.cantidad() : importe;
+            if (parte.compareTo(hay) > 0) {
+                throw new IllegalArgumentException(conCantidad
+                        ? "Solo tienes " + hay.stripTrailingZeros().toPlainString()
+                        : "Esta posición vale " + hay.setScale(2, RoundingMode.HALF_UP));
+            }
+            BigDecimal cobrado = importe.subtract(gastos(operacion));
+            if (cobrado.signum() <= 0) {
+                throw new IllegalArgumentException("La comisión y los impuestos no pueden llegar al importe de la venta");
+            }
+            operacion.setAportadoBaja(quitarAportado(inversion, parte, hay));
+            queda = parte.compareTo(hay) < 0;
+            if (conCantidad) {
+                inversion.setCantidad(hay.subtract(parte));
+            } else {
+                inversion.setCapitalTotal(hay.subtract(parte));
+            }
+            if (inversion.getCuenta() != null) {
+                CuentaEntity cuenta = cuentaService.getCuenta(inversion.getCuenta().getId(), user);
+                operacion.setTransaccion(registrarApunte(user, cuenta, inversion, cobrado,
+                        "Venta de " + inversion.getNombreVisible(), fecha));
+                historial.desplazar(user, cuenta, fecha, importe.negate());
+            }
+            historial.registrarOperacion(operacion, inversion);
+        }
+        if (!queda) {
+            precios.borrar(inversion);
+            repository.delete(inversion);
+            historial.registrarHoy(user);
+            return Optional.empty();
+        }
+        if (conCantidad) {
+            precios.apuntarSiFalta(inversion, fecha, dto.precio());
+            inversion.valorarPorPrecio();
+        }
+        return Optional.of(guardarYApuntar(inversion, user));
+    }
+
+    public VariacionesResponse getVariaciones(PatrimonioService.Rango rango, Set<Long> cuentas, UserEntity user) {
+        List<InversionEntity> posiciones = getAllInversiones(user).stream()
+                .filter(i -> cuentas.isEmpty() || cuentas.contains(HistorialInversiones.clave(i.getCuenta())))
+                .toList();
+        return precios.variaciones(user, posiciones, inicio(rango));
+    }
+
+    public PreciosResponse getPrecios(Long id, PatrimonioService.Rango rango, UserEntity user) {
+        return precios.serie(getInversionById(id, user), inicio(rango));
+    }
+
+    private static LocalDate inicio(PatrimonioService.Rango rango) {
+        LocalDate hoy = LocalDate.now();
+        // No hay «desde el principio»: como mucho, cinco años.
+        return PatrimonioServiceImpl.inicio(rango, hoy.minusYears(5), hoy);
     }
 
     @Transactional
@@ -146,6 +365,7 @@ public class InversionServiceImpl implements InversionService {
      * otra. Si se reparte todo, la original pasa a ser el último tramo (o se
      * borra si todo se sumó a posiciones existentes); si no, se queda con el
      * resto en su cuenta y activo actuales. No mueve efectivo.
+     * Con cantidad es un solo activo: se reparten sus unidades, pero no se separa en otros.
      */
     @Transactional
     public List<InversionEntity> repartir(Long id, RepartirInversionDTO dto, UserEntity user) {
@@ -177,6 +397,10 @@ public class InversionServiceImpl implements InversionService {
         // Partes que coinciden con la propia original (misma cuenta y activo): se quedan en ella.
         BigDecimal quedaTotal = BigDecimal.ZERO;
         BigDecimal quedaAportado = BigDecimal.ZERO;
+        // Unidades sin repartir: el resto se calcula restando, para no perder ninguna.
+        boolean conCantidad = original.tieneCantidad();
+        BigDecimal restoCantidad = conCantidad ? original.getCantidad() : BigDecimal.ZERO;
+        BigDecimal quedaCantidad = BigDecimal.ZERO;
 
         // Posiciones de la misma categoría a las que se puede traspasar: si ya
         // existe ese activo en esa cuenta, la parte se suma a ella (sin duplicar).
@@ -190,6 +414,11 @@ public class InversionServiceImpl implements InversionService {
             RepartirInversionDTO.Tramo tramo = tramos.get(i);
             CuentaEntity cuenta = cuentas.get(i);
             String nombre = nombreTramo(tramo, original);
+            if (conCantidad
+                    && !claveActivo(nombre, original).equals(claveActivo(original.getNombre(), original))) {
+                throw new IllegalArgumentException(
+                        "Una posición con cantidad se puede repartir entre cuentas, pero no en otros activos");
+            }
             boolean ultimoCompleto = completo && i == tramos.size() - 1;
 
             // La última parte de un reparto completo se lleva el resto exacto (sin redondeos).
@@ -198,12 +427,17 @@ public class InversionServiceImpl implements InversionService {
                     : aportado.multiply(importe).divide(total, 2, RoundingMode.HALF_UP)
                             .min(restoAportado.max(BigDecimal.ZERO));
 
+            BigDecimal cantidad = !conCantidad ? BigDecimal.ZERO : ultimoCompleto ? restoCantidad
+                    : unidades(importe, original.getPrecio()).min(restoCantidad);
+
             // Mismo activo y misma cuenta que la original: esa parte simplemente se queda.
             boolean mismaCuenta = original.getCuenta() != null
                     && original.getCuenta().getId().equals(cuenta.getId());
             if (mismaCuenta && claveActivo(nombre, original).equals(claveActivo(original.getNombre(), original))) {
                 quedaTotal = quedaTotal.add(importe);
                 quedaAportado = quedaAportado.add(aportadoTramo);
+                quedaCantidad = quedaCantidad.add(cantidad);
+                restoCantidad = restoCantidad.subtract(cantidad);
                 restoTotal = restoTotal.subtract(importe);
                 restoAportado = restoAportado.subtract(aportadoTramo);
                 continue;
@@ -216,12 +450,28 @@ public class InversionServiceImpl implements InversionService {
                     .orElse(null);
 
             if (destino != null) {
-                destino.setCapitalTotal(destino.getCapitalTotal().add(importe));
+                if (destino.tieneCantidad() != conCantidad) {
+                    throw new IllegalArgumentException("«" + destino.getNombreVisible() + "» ya está en "
+                            + cuenta.getNombreCuenta() + " y solo una de las dos tiene cantidad: complétala antes");
+                }
+                if (conCantidad) {
+                    // Mismo activo: pasan unidades y manda el precio más reciente de los dos.
+                    destino.setCantidad(destino.getCantidad().add(cantidad));
+                    if (original.getPrecioFecha().isAfter(destino.getPrecioFecha())) {
+                        precios.apuntar(destino, original.getPrecioFecha(), original.getPrecio());
+                    }
+                    destino.valorarPorPrecio();
+                } else {
+                    destino.setCapitalTotal(destino.getCapitalTotal().add(importe));
+                }
                 destino.setCapitalAportado(destino.getCapitalAportado().add(aportadoTramo));
                 resultado.add(repository.save(destino));
             } else if (ultimoCompleto && quedaTotal.signum() == 0) {
                 // La original pasa a ser esta parte (conserva su id).
                 original.setCuenta(cuenta);
+                if (!claveActivo(nombre, original).equals(claveActivo(original.getNombre(), original))) {
+                    original.setCodigo(null);
+                }
                 original.setNombre(nombre);
                 originalMovida = true;
                 break;
@@ -233,23 +483,38 @@ public class InversionServiceImpl implements InversionService {
                 parte.setCuenta(cuenta);
                 parte.setCapitalTotal(importe);
                 parte.setCapitalAportado(aportadoTramo);
+                parte.setNoCotiza(original.isNoCotiza());
+                if (claveActivo(nombre, original).equals(claveActivo(original.getNombre(), original))) {
+                    parte.setCodigo(original.getCodigo());
+                }
+                if (conCantidad) {
+                    parte.setCantidad(cantidad);
+                    parte.setPrecio(original.getPrecio());
+                    parte.setPrecioFecha(original.getPrecioFecha());
+                }
                 InversionEntity guardada = repository.save(parte);
+                precios.copiar(original, guardada);
                 destinos.add(guardada);
                 resultado.add(guardada);
             }
             restoTotal = restoTotal.subtract(importe);
             restoAportado = restoAportado.subtract(aportadoTramo);
+            restoCantidad = restoCantidad.subtract(cantidad);
         }
 
         restoTotal = restoTotal.add(quedaTotal);
         restoAportado = restoAportado.add(quedaAportado);
         if (!originalMovida && restoTotal.signum() == 0) {
             // Todo se ha sumado a posiciones existentes: la original queda vacía.
+            precios.borrar(original);
             repository.delete(original);
             historial.registrarHoy(user);
             return resultado;
         }
         original.setCapitalTotal(restoTotal);
+        if (conCantidad) {
+            original.setCantidad(restoCantidad.add(quedaCantidad));
+        }
         original.setCapitalAportado(restoAportado.max(BigDecimal.ZERO));
         resultado.add(repository.save(original));
         historial.registrarHoy(user);
@@ -337,18 +602,24 @@ public class InversionServiceImpl implements InversionService {
                 throw new IllegalArgumentException("No puedes retirar más que el valor actual de la posición ("
                         + inversion.getCapitalTotal().setScale(2, RoundingMode.HALF_UP) + ")");
             }
-            // El aportado baja en la misma proporción que el valor: así la
-            // rentabilidad (%) de lo que queda no cambia por vender una parte.
-            BigDecimal proporcion = importe.divide(inversion.getCapitalTotal(), 10, RoundingMode.HALF_UP);
-            BigDecimal aportadoVendido = inversion.getCapitalAportado().multiply(proporcion)
-                    .setScale(2, RoundingMode.HALF_UP);
-            inversion.setCapitalAportado(inversion.getCapitalAportado().subtract(aportadoVendido));
+            InversionOperacionEntity operacion = operacion(Tipo.VENTA, inversion, dto.fecha(), importe);
+            operacion.setAportadoBaja(quitarAportado(inversion, importe, inversion.getCapitalTotal()));
             inversion.setCapitalTotal(inversion.getCapitalTotal().subtract(importe));
+            if (inversion.tieneCantidad()) {
+                // Se venden las unidades que hacen ese importe al precio que tiene.
+                BigDecimal vendidas = inversion.getCapitalTotal().signum() == 0 ? inversion.getCantidad()
+                        : unidades(importe, inversion.getPrecio());
+                operacion.setCantidad(vendidas);
+                operacion.setPrecio(inversion.getPrecio());
+                inversion.setCantidad(inversion.getCantidad().subtract(vendidas));
+                inversion.valorarPorPrecio();
+            }
             repository.save(inversion);
             historial.desplazar(user, cuenta, dto.fecha(), importe.negate());
             historial.registrarHoy(user);
-            registrarApunte(user, cuenta, inversion, importe,
-                    "Venta de " + inversion.getNombreVisible(), dto.fecha());
+            operacion.setTransaccion(registrarApunte(user, cuenta, inversion, importe,
+                    "Venta de " + inversion.getNombreVisible(), dto.fecha()));
+            historial.registrarOperacion(operacion, inversion);
         } else {
             exigirEfectivo(cuenta, importe);
         }
@@ -535,12 +806,23 @@ public class InversionServiceImpl implements InversionService {
         }
     }
 
+    /** Las unidades que valen ese importe exacto a ese precio. */
+    private static BigDecimal unidades(BigDecimal importe, BigDecimal precio) {
+        return importe.divide(precio, DECIMALES_CANTIDAD, RoundingMode.HALF_UP);
+    }
+
+    private static void exigirCantidadYPrecio(BigDecimal cantidad, BigDecimal precio) {
+        if (cantidad == null || precio == null) {
+            throw new IllegalArgumentException("Indica la cantidad y el precio de una unidad");
+        }
+    }
+
     private static LocalDate fechaOHoy(LocalDate fecha) {
         return fecha != null ? fecha : LocalDate.now();
     }
 
     /** Movimiento de efectivo ligado a una posición (tipo INVERSION, categoría de la posición). */
-    private void registrarApunte(UserEntity user, CuentaEntity cuenta, InversionEntity inversion,
+    private TransaccionEntity registrarApunte(UserEntity user, CuentaEntity cuenta, InversionEntity inversion,
                                  BigDecimal importeConSigno, String descripcion, LocalDate fecha) {
         TransaccionEntity apunte = new TransaccionEntity();
         apunte.setUser(user);
@@ -550,7 +832,7 @@ public class InversionServiceImpl implements InversionService {
         apunte.setImporte(importeConSigno);
         apunte.setDescripcion(descripcion);
         apunte.setFechaTransaccion(fecha);
-        transaccionRepository.save(apunte);
+        return transaccionRepository.save(apunte);
     }
 
     /** Activo de un tramo del reparto: el indicado o, si viene vacío, el de la original. */
@@ -561,6 +843,11 @@ public class InversionServiceImpl implements InversionService {
 
     private static String limpiarNombre(String nombre) {
         return nombre == null || nombre.isBlank() ? null : nombre.trim();
+    }
+
+    private static String limpiarCodigo(String codigo) {
+        String limpio = limpiarNombre(codigo);
+        return limpio == null ? null : limpio.toUpperCase(Locale.ROOT);
     }
 
     private CategoriaEntity resolverCategoria(Long categoriaId, UserEntity user) {

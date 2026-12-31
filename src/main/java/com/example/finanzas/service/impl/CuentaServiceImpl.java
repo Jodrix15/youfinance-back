@@ -317,6 +317,9 @@ public class CuentaServiceImpl implements CuentaService {
         validarCategoria(cuenta, transaccionDTO.tipoMovimiento(), resolverCategoria(transaccionDTO.categoriaId(), user));
         boolean cambiaFechaOTipo = transaccion.getTipoMovimiento() != transaccionDTO.tipoMovimiento()
                 || !Objects.equals(transaccion.getFechaTransaccion(), transaccionDTO.fecha());
+        if (cambiaDeCuenta) {
+            transaccion.setInversionId(null);
+        }
         transaccion.setCuenta(cuenta);
         LocalDate fechaAnterior = transaccion.getFechaTransaccion();
         aplicarDTO(transaccion, transaccionDTO, user);
@@ -324,7 +327,9 @@ public class CuentaServiceImpl implements CuentaService {
                 && !Objects.equals(fechaAnterior, transaccion.getFechaTransaccion())) {
             // El dinero pasó del efectivo a la posición (o al revés) otro día: el valor
             // de las posiciones se mueve con él para no contarlo dos veces.
-            BigDecimal enPosiciones = transaccion.getImporte().negate();
+            BigDecimal enPosiciones = historialInversiones
+                    .cambiarFechaOperacion(transaccion.getId(), transaccion.getFechaTransaccion())
+                    .orElse(transaccion.getImporte().negate());
             historialInversiones.desplazar(user, cuenta, transaccion.getFechaTransaccion(), enPosiciones);
             historialInversiones.desplazar(user, cuenta, fechaAnterior, enPosiciones.negate());
         }
@@ -420,6 +425,8 @@ public class CuentaServiceImpl implements CuentaService {
         List<TransaccionEntity> resto = nuevos.stream().skip(1)
                 .map(dto -> addTransaccionToCuenta(cuentaId, dto, user))
                 .toList();
+        // Un dividendo partido sigue siendo de su posición, exista o no todavía.
+        resto.forEach(t -> t.setInversionId(original.getInversionId()));
         recurrentePagoRepository.findByTransaccionId(id).ifPresent(pago -> repartirPago(pago, resto));
     }
 
@@ -596,6 +603,27 @@ public class CuentaServiceImpl implements CuentaService {
                 : conSigno(transaccionDTO.importe(), transaccionDTO.tipoMovimiento()));
         transaccion.setTransferenciaId(null);
         transaccion.setCuentaContrapartida(null);
+        aplicarPosicion(transaccion, transaccionDTO.inversionId(), user);
+    }
+
+    /** De qué posición es un dividendo o un interés. */
+    private void aplicarPosicion(TransaccionEntity transaccion, Long pedida, UserEntity user) {
+        boolean puede = transaccion.getTipoMovimiento() == TipoMovimientoEnum.INGRESO
+                && transaccion.getCuenta().esDeInversion();
+        if (pedida != null && pedida != 0 && !pedida.equals(transaccion.getInversionId())) {
+            InversionEntity posicion = inversionRepository.findById(pedida)
+                    .orElseThrow(() -> new EntityNotFoundException("Inversion no encontrada con id " + pedida));
+            if (!posicion.getUser().getId().equals(user.getId())) {
+                throw new AccessDeniedException("No tienes acceso a esta inversion");
+            }
+            if (!puede || posicion.getCuenta() == null
+                    || !posicion.getCuenta().getId().equals(transaccion.getCuenta().getId())) {
+                throw new IllegalArgumentException("Solo un ingreso de la misma cuenta puede ser de esa posición");
+            }
+            transaccion.setInversionId(pedida);
+        } else if (!puede || pedida != null && pedida == 0) {
+            transaccion.setInversionId(null);
+        }
     }
 
     private static void validarCategoria(CuentaEntity cuenta, TipoMovimientoEnum tipo, CategoriaEntity categoria) {

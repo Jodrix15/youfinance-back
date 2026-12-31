@@ -22,7 +22,8 @@ public record TransaccionResponse(
         LocalDate fechaTransaccion,
         String transferenciaId,
         Long cuentaContrapartidaId,
-        String cuentaContrapartidaNombre
+        String cuentaContrapartidaNombre,
+        Long inversionId
 ) {
     public static TransaccionResponse from(TransaccionEntity transaccion) {
         return new TransaccionResponse(
@@ -36,7 +37,8 @@ public record TransaccionResponse(
                 transaccion.getFechaTransaccion(),
                 transaccion.getTransferenciaId(),
                 transaccion.getCuentaContrapartida() != null ? transaccion.getCuentaContrapartida().getId() : null,
-                transaccion.getCuentaContrapartida() != null ? transaccion.getCuentaContrapartida().getNombreCuenta() : null
+                transaccion.getCuentaContrapartida() != null ? transaccion.getCuentaContrapartida().getNombreCuenta() : null,
+                transaccion.getInversionId()
         );
     }
 }

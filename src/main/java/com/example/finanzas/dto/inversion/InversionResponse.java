@@ -4,6 +4,7 @@ import com.example.finanzas.model.CuentaEntity;
 import com.example.finanzas.model.InversionEntity;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 public record InversionResponse(
         Long id,
@@ -19,7 +20,14 @@ public record InversionResponse(
         BigDecimal capitalAportado,
         BigDecimal capitalTotal,
         BigDecimal plusvalia,
-        BigDecimal porcentajePlusvalia
+        BigDecimal porcentajePlusvalia,
+        String codigo,
+        // Con cantidad, capitalTotal = cantidad × precio. Null = el valor va a mano.
+        BigDecimal cantidad,
+        BigDecimal precio,
+        LocalDate precioFecha,
+        BigDecimal precioMedio,
+        boolean noCotiza
 ) {
     public static InversionResponse from(InversionEntity inversion) {
         CuentaEntity cuenta = inversion.getCuenta();
@@ -34,7 +42,13 @@ public record InversionResponse(
                 inversion.getCapitalAportado(),
                 inversion.getCapitalTotal(),
                 inversion.getPlusvalia(),
-                inversion.getPorcentajePlusvalia()
+                inversion.getPorcentajePlusvalia(),
+                inversion.getCodigo(),
+                inversion.getCantidad(),
+                inversion.getPrecio(),
+                inversion.getPrecioFecha(),
+                inversion.getPrecioMedio(),
+                inversion.isNoCotiza()
         );
     }
 }

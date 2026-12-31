@@ -38,6 +38,15 @@ Compila antes de dar un cambio por hecho.
 - Meter o sacar dinero es una transferencia con una cuenta corriente.
 - Solo admiten ingresos y transferencias, no gastos nuevos. Sus categorías de ingreso son de la familia Inversión.
 
+## Posiciones (V18)
+- Con `cantidad`, el valor es siempre cantidad × precio y no se escribe. Sin ella, se escribe a mano. `no_cotiza` = es a mano a propósito; sin cantidad ni `no_cotiza`, falta completarla.
+- El precio se escribe a mano. Todo cambio de precio pasa por `HistorialPrecios`, que guarda el del día en `inversion_precio`.
+- La variación de un periodo sale de los precios, no del dinero metido. Sin dos precios de días distintos es null («no se sabe»), nunca 0.
+- Comprar, vender, aportar o retirar guarda una fila en `inversion_operacion`, que sigue aunque la posición se venda o se borre: por eso `inversion_id` no es clave foránea. No hay filas de antes de la V18 ni se inventan.
+- Comisión e impuestos suben el aportado al comprar y bajan lo cobrado al vender. `importe` va siempre sin ellos. Ganancia realizada = importe − comisión − impuestos − `aportado_baja`.
+- Vender todo borra la posición. Una posición con cantidad solo se reparte entre cuentas, no en otros activos.
+- `transaccion.inversion_id` dice de qué posición es un dividendo o interés. Es opcional; al editar, null = no cambia y 0 = se quita.
+
 ## Patrimonio pasado (sección Cuentas)
 - Lo calcula `PatrimonioServiceImpl`. Un valor que no se sabe es null, nunca 0.
 - Dinero en cuentas: el saldo de hoy menos lo que se movió después. No se guarda.

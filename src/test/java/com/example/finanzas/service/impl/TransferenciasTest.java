@@ -11,6 +11,7 @@ import java.util.Optional;
 import static com.example.finanzas.model.enums.TipoMovimientoEnum.INGRESO;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class TransferenciasTest extends ServiceTestBase {
@@ -101,7 +102,7 @@ class TransferenciasTest extends ServiceTestBase {
         posicion.setCapitalTotal(new BigDecimal("1000"));
         when(inversionRepository.findById(50L)).thenReturn(Optional.of(posicion));
         InversionServiceImpl inversionService = new InversionServiceImpl(
-                inversionRepository, categoriaRepository, transaccionRepository, cuentaService, historial);
+                inversionRepository, categoriaRepository, transaccionRepository, cuentaService, historial, mock(HistorialPrecios.class));
 
         inversionService.retirar(3L, new RetiradaDTO(50L, 1L, new BigDecimal("250"), FECHA, null), user);
 

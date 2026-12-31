@@ -230,7 +230,7 @@ public class PatrimonioServiceImpl implements PatrimonioService {
                 && fotos.firstKey().isBefore(primero) ? fotos.firstKey() : primero;
     }
 
-    private static LocalDate inicio(Rango rango, LocalDate primerDato, LocalDate hoy) {
+    static LocalDate inicio(Rango rango, LocalDate primerDato, LocalDate hoy) {
         return switch (rango) {
             case M1 -> hoy.minusMonths(1);
             case M3 -> hoy.minusMonths(3);

@@ -2,8 +2,10 @@ package com.example.finanzas.service.impl;
 
 import com.example.finanzas.model.CuentaEntity;
 import com.example.finanzas.model.InversionEntity;
+import com.example.finanzas.model.InversionOperacionEntity;
 import com.example.finanzas.model.InversionValorEntity;
 import com.example.finanzas.model.UserEntity;
+import com.example.finanzas.repository.InversionOperacionRepository;
 import com.example.finanzas.repository.InversionRepository;
 import com.example.finanzas.repository.InversionValorRepository;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Optional;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,7 +22,8 @@ import java.util.Map;
 
 /**
  * Guarda cuánto valían las posiciones de cada cuenta de inversión. El valor de
- * una posición se sobrescribe al actualizarla; aquí queda el rastro.
+ * una posición se sobrescribe al actualizarla; aquí queda el rastro. También guarda
+ * cada operación.
  */
 @Component
 @RequiredArgsConstructor
@@ -30,6 +34,29 @@ public class HistorialInversiones {
 
     private final InversionValorRepository repository;
     private final InversionRepository inversionRepository;
+    private final InversionOperacionRepository operacionRepository;
+
+    /** Guarda la operación con los datos que tiene ahora la posición: mañana puede no existir. */
+    void registrarOperacion(InversionOperacionEntity operacion, InversionEntity inversion) {
+        operacion.setUser(inversion.getUser());
+        operacion.setInversionId(inversion.getId());
+        operacion.setNombre(inversion.getNombreVisible());
+        operacion.setCodigo(inversion.getCodigo());
+        operacion.setCuenta(inversion.getCuenta());
+        operacionRepository.save(operacion);
+    }
+
+    /**
+     * Si se cambia la fecha del movimiento de una operación, la operación va con él.
+     * Devuelve lo que entró en la posición (negativo si salió): la comisión del
+     * movimiento no cuenta. Vacío si el movimiento no tiene operación guardada.
+     */
+    Optional<BigDecimal> cambiarFechaOperacion(Long transaccionId, LocalDate fecha) {
+        return operacionRepository.findByTransaccionId(transaccionId).map(o -> {
+            o.setFecha(fecha);
+            return o.getAportadoBaja() == null ? o.getImporte() : o.getImporte().negate();
+        });
+    }
 
     /** Apunta el valor de hoy de cada cuenta que haya cambiado. Se llama tras tocar cualquier posición. */
     @Transactional
