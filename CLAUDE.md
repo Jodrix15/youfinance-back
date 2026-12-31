@@ -30,6 +30,9 @@ Compila antes de dar un cambio por hecho.
 ## Cuentas, saldos y transferencias
 - El saldo no se guarda: es `saldo_inicial` más la suma de los movimientos.
 - Una transferencia son dos apuntes con el mismo `transferencia_id`, uno negativo y otro positivo. Se crean, editan y borran juntos. No es ingreso ni gasto.
+- Al leer un CSV no se guarda nada. Si la otra mitad de una línea ya está apuntada en otra cuenta como gasto o ingreso (mismo importe, signo contrario, a 3 días como mucho), se propone (`TransferenciasAlImportar`): nunca se unen solas. Al confirmarla, ese gasto o ingreso se borra y se crea la transferencia. No se ofrecen los que pagan un recurrente, salen de una hucha o son de una posición. Las que están en dos archivos sin importar las empareja el front.
+- `POST /api/importacion` guarda varias cuentas y crea las huchas que falten en una sola transacción: o entra todo o no entra nada.
+- `transferencia_recordada` (V22): texto y cuenta del extracto → la otra cuenta. Solo si el usuario marca «Recordar».
 - El patrimonio neto resta la deuda pendiente, no el total con intereses.
 
 ## Cuentas de inversión

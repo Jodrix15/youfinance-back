@@ -26,7 +26,8 @@ import java.util.regex.Pattern;
  */
 final class LectorCsv {
 
-    record Movimiento(int linea, LocalDate fecha, String descripcion, BigDecimal importe) {
+    /** @param deHucha el banco la da como línea de una hucha y no de la cuenta. */
+    record Movimiento(int linea, LocalDate fecha, String descripcion, BigDecimal importe, boolean deHucha) {
     }
 
     record Lectura(List<Movimiento> movimientos, List<String> avisos) {
@@ -66,6 +67,9 @@ final class LectorCsv {
     private static final List<String> ESTADO = List.of("estado", "state", "status");
     private static final Set<String> ESTADOS_VALIDOS = Set.of(
             "", "completed", "completado", "completada", "contabilizado", "liquidado", "booked", "finalizado");
+    /** Revolut dice aquí si la línea es de la cuenta («Actual») o de una hucha («Ahorros»). */
+    private static final List<String> PRODUCTO = List.of("producto", "product");
+    private static final Set<String> PRODUCTOS_DE_HUCHA = Set.of("ahorros", "ahorro", "savings", "pocket", "pockets");
     /** Se juntan, sin repetir, las que haya. */
     private static final List<String> DESCRIPCION = List.of(
             "comercio", "partner name", "payee", "beneficiario", "concepto", "concepte", "descripcion",
@@ -180,7 +184,7 @@ final class LectorCsv {
 
     // ── Columnas ─────────────────────────────────────────────────────────────
 
-    private record Columnas(int fecha, int importe, int cargo, int abono, int comision, int moneda, int estado,
+    private record Columnas(int fecha, int importe, int cargo, int abono, int comision, int moneda, int estado, int producto,
                             List<Integer> descripcion) {
 
         static Columnas de(Fila fila) {
@@ -194,7 +198,8 @@ final class LectorCsv {
             }
             List<Integer> descripcion = DESCRIPCION.stream().map(nombres::indexOf).filter(i -> i >= 0).toList();
             return new Columnas(fecha, importe, cargo, abono, primera(nombres, COMISION),
-                    primera(nombres, MONEDA), primera(nombres, ESTADO), descripcion);
+                    primera(nombres, MONEDA), primera(nombres, ESTADO),
+                    primera(nombres, PRODUCTO), descripcion);
         }
 
         private static int primera(List<String> nombres, List<String> candidatos) {
@@ -241,7 +246,8 @@ final class LectorCsv {
             } else if (importe.signum() == 0) {
                 avisos.add("Línea " + f.linea() + ": el importe es cero.");
             } else {
-                movimientos.add(new Movimiento(f.linea(), fecha, descripcion(f, col), importe));
+                movimientos.add(new Movimiento(f.linea(), fecha, descripcion(f, col), importe,
+                        PRODUCTOS_DE_HUCHA.contains(normalizar(f.celda(col.producto())))));
             }
         }
         return new Lectura(movimientos, avisos);

@@ -1,9 +1,13 @@
 package com.example.finanzas.service.impl;
 
 import com.example.finanzas.dto.cuenta.TransaccionDTO;
+import com.example.finanzas.dto.hucha.CrearHuchasDTO;
+import com.example.finanzas.dto.importacion.ImportarCuentasDTO;
 import com.example.finanzas.dto.importacion.ImportarMovimientosDTO;
 import com.example.finanzas.dto.importacion.LecturaCsvResponse;
 import com.example.finanzas.dto.importacion.MovimientoLeidoResponse;
+import com.example.finanzas.dto.importacion.MovimientoLeidoResponse.Pareja;
+import com.example.finanzas.dto.importacion.MovimientoLeidoResponse.Recordada;
 import com.example.finanzas.model.HuchaEntity;
 import com.example.finanzas.model.HuchaMovimientoEntity;
 import com.example.finanzas.model.TransaccionEntity;
@@ -13,6 +17,7 @@ import com.example.finanzas.repository.HuchaMovimientoRepository;
 import com.example.finanzas.repository.RecurrentePagoRepository;
 import com.example.finanzas.service.CuentaService;
 import com.example.finanzas.service.CuentaService.NuevaTransaccion;
+import com.example.finanzas.service.HuchaService;
 import com.example.finanzas.service.ImportacionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -24,6 +29,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.Objects;
 import java.util.Map;
@@ -38,12 +45,16 @@ public class ImportacionServiceImpl implements ImportacionService {
      * Un traspaso puede llegar a la otra cuenta unos días después de salir, y el
      * pago de un recurrente suele apuntarse antes de que el banco lo cargue.
      */
-    private static final int DIAS_MARGEN = 3;
+    static final int DIAS_MARGEN = 3;
+    /** El dibujo se elige después, en Huchas. */
+    private static final String IMAGEN_SIN_ELEGIR = "otra";
 
     private final CuentaService cuentaService;
     private final RecurrentePagoRepository pagoRepository;
     private final HuchaMovimientoRepository huchaMovimientoRepository;
     private final FondosHuchas fondosHuchas;
+    private final TransferenciasAlImportar transferencias;
+    private final HuchaService huchaService;
 
     @Override
     @Transactional(readOnly = true)
@@ -66,11 +77,19 @@ public class ImportacionServiceImpl implements ImportacionService {
             }
         }
 
+        List<LectorCsv.Movimiento> nuevos = IntStream.range(0, repetido.length).filter(i -> !repetido[i]).mapToObj(leidos::get)
+                // Dentro de una hucha no hay transferencias entre cuentas.
+                .filter(m -> !m.deHucha()).toList();
+        Map<Integer, List<Pareja>> parejas = transferencias.parejas(cuentaId, nuevos, user);
+        Map<String, Recordada> recordadas = transferencias.recordadas(cuentaId);
+
         List<MovimientoLeidoResponse> movimientos = new ArrayList<>();
         for (int i = 0; i < repetido.length; i++) {
             LectorCsv.Movimiento m = leidos.get(i);
             movimientos.add(new MovimientoLeidoResponse(
-                    m.linea(), m.fecha(), m.descripcion(), m.importe(), repetido[i]));
+                    m.linea(), m.fecha(), m.descripcion(), m.importe(), m.deHucha(), repetido[i],
+                    parejas.getOrDefault(m.linea(), List.of()),
+                    recordadas.get(TransferenciasAlImportar.clave(m.descripcion()))));
         }
         return new LecturaCsvResponse(movimientos, lectura.avisos());
     }
@@ -116,15 +135,85 @@ public class ImportacionServiceImpl implements ImportacionService {
 
     @Override
     @Transactional
+    public int importar(ImportarCuentasDTO dto, UserEntity user) {
+        // Las huchas primero: lo que ya tenían sale de lo libre antes de los movimientos del archivo.
+        List<CrearHuchasDTO.Nueva> nuevas = dto.cuentas().stream()
+                .filter(c -> c.huchasNuevas() != null)
+                .flatMap(c -> c.huchasNuevas().stream().map(h -> new CrearHuchasDTO.Nueva(c.cuentaId(), h.nombre(),
+                        IMAGEN_SIN_ELEGIR, null, null, null, false, h.guardado(), false, false)))
+                .toList();
+        if (!nuevas.isEmpty()) {
+            huchaService.crear(new CrearHuchasDTO(nuevas), user);
+        }
+        return dto.cuentas().stream()
+                .mapToInt(c -> importar(c.cuentaId(), new ImportarMovimientosDTO(conHuchasCreadas(c)), user))
+                .sum();
+    }
+
+    /** Cambia el nombre de cada hucha nueva por su id. */
+    private List<ImportarMovimientosDTO.Linea> conHuchasCreadas(ImportarCuentasDTO.Cuenta cuenta) {
+        if (cuenta.movimientos().stream().allMatch(l -> l.huchaNueva() == null)) {
+            return cuenta.movimientos();
+        }
+        Set<String> nuevas = Stream.ofNullable(cuenta.huchasNuevas()).flatMap(List::stream)
+                .map(h -> h.nombre().strip()).collect(Collectors.toSet());
+        // Puede haber otra con el mismo nombre: la recién creada es la última.
+        Map<String, Long> ids = fondosHuchas.activas(cuenta.cuentaId()).stream()
+                .filter(h -> nuevas.contains(h.getNombre()))
+                .collect(Collectors.toMap(HuchaEntity::getNombre, HuchaEntity::getId, Math::max));
+        return cuenta.movimientos().stream().map(l -> {
+            if (l.huchaNueva() == null) {
+                return l;
+            }
+            Long id = ids.get(l.huchaNueva().strip());
+            if (id == null || l.huchaId() != null) {
+                throw new IllegalArgumentException("La hucha " + l.huchaNueva() + " no está entre las que se van a crear");
+            }
+            return new ImportarMovimientosDTO.Linea(l.fecha(), l.importe(), l.descripcion(), l.categoriaId(),
+                    l.otraCuentaId(), id, null, l.parejaId(), l.recordar());
+        }).toList();
+    }
+
+    @Override
+    @Transactional
     public int importar(Long cuentaId, ImportarMovimientosDTO dto, UserEntity user) {
         List<ImportarMovimientosDTO.Linea> deHuchas = dto.movimientos().stream().filter(l -> l.huchaId() != null).toList();
         List<NuevaTransaccion> nuevas = dto.movimientos().stream()
                 .filter(l -> l.huchaId() == null).map(l -> convertir(cuentaId, l)).toList();
+        convertirParejas(cuentaId, dto.movimientos(), user);
         if (!nuevas.isEmpty()) {
             cuentaService.addTransacciones(nuevas, user);
         }
         moverEntreHuchas(cuentaId, deHuchas, user);
+        dto.movimientos().stream()
+                .filter(l -> Boolean.TRUE.equals(l.recordar()) && l.otraCuentaId() != null && l.descripcion() != null && !l.descripcion().isBlank())
+                .forEach(l -> transferencias.recordar(cuentaId, l.descripcion(), l.otraCuentaId()));
         return dto.movimientos().size();
+    }
+
+    /** La otra mitad ya estaba apuntada como gasto o ingreso: se quita, porque la transferencia crea las dos. */
+    private void convertirParejas(Long cuentaId, List<ImportarMovimientosDTO.Linea> lineas, UserEntity user) {
+        List<Long> ids = new ArrayList<>();
+        for (ImportarMovimientosDTO.Linea l : lineas) {
+            if (l.parejaId() != null) {
+                transferencias.exigirPareja(l.parejaId(), cuentaId, l.otraCuentaId(), l.fecha(), l.importe(), user);
+                ids.add(l.parejaId());
+            }
+        }
+        if (ids.stream().distinct().count() != ids.size()) {
+            throw new IllegalArgumentException("Dos movimientos no pueden tener la misma pareja");
+        }
+        if (!ids.isEmpty()) {
+            cuentaService.borrarMovimientos(ids, user);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void olvidar(Long cuentaId, Long recordadaId, UserEntity user) {
+        // Comprueba que la cuenta existe y es del usuario.
+        cuentaService.getCuenta(cuentaId, user);
+        transferencias.olvidar(cuentaId, recordadaId);
     }
 
     /**
