@@ -132,6 +132,15 @@ class AislamientoTest extends ApiTestBase {
         prohibido(suyos + "/transacciones", transferenciaJson(cuenta));
         prohibido(suyos + "/importacion",
                 "{\"movimientos\":[{\"fecha\":\"2026-01-10\",\"importe\":-5,\"otraCuentaId\":%d}]}".formatted(cuenta));
+        long suMovimiento = crear(luis, suyos + "/transacciones", movimientoJson("GASTO", suGasto));
+        prohibido("/api/transacciones/borrado", "{\"ids\":[%d,%d]}".formatted(suMovimiento, movimiento));
+        for (String cambio : List.of(
+                "\"ids\":[%d,%d],\"descripcion\":\"robado\"".formatted(suMovimiento, movimiento),
+                "\"ids\":[%d],\"categoriaId\":%d".formatted(suMovimiento, gasto),
+                "\"ids\":[%d],\"cuentaId\":%d".formatted(suMovimiento, cuenta))) {
+            Respuesta r = enviar(luis, HttpMethod.PATCH, "/api/transacciones", "{" + cambio + "}");
+            assertThat(r.estado()).as(cambio + " " + r.cuerpo()).isIn(403, 404);
+        }
         prohibido("/api/recurrente", recurrenteJson(gasto));
         prohibido("/api/presupuesto", presupuestoJson(gasto));
         prohibido("/api/inversion", posicionJson(fondos, suBroker));

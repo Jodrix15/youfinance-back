@@ -28,7 +28,7 @@ public class MovimientoServiceImpl implements MovimientoService {
 
     /** Campos por los que se puede ordenar: el orden llega en la URL y no debe alcanzar otras entidades. */
     private static final Set<String> CAMPOS_ORDEN = Set.of(
-            "fechaTransaccion", "categoria.nombreCategoria", "tipoMovimiento", "importe", "descripcion", "id");
+            "fechaTransaccion", "categoria.nombreCategoria", "cuenta.nombreCuenta", "tipoMovimiento", "importe", "descripcion", "id");
 
     private final TransaccionRepository repository;
 

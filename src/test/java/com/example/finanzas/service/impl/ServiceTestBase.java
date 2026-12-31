@@ -70,6 +70,8 @@ abstract class ServiceTestBase {
         when(transaccionRepository.save(any())).thenAnswer(i -> guardar(i.getArgument(0)));
         when(transaccionRepository.findById(anyLong()))
                 .thenAnswer(i -> Optional.ofNullable(apuntes.get(i.<Long>getArgument(0))));
+        when(transaccionRepository.findAllById(any())).thenAnswer(i -> apuntes.values().stream()
+                .filter(t -> i.<java.util.List<Long>>getArgument(0).contains(t.getId())).toList());
         when(transaccionRepository.findByTransferenciaId(anyString())).thenAnswer(i -> apuntes.values().stream()
                 .filter(t -> i.getArgument(0).equals(t.getTransferenciaId())).toList());
         when(transaccionRepository.sumaDeCuenta(anyLong())).thenAnswer(i -> apuntes.values().stream()
