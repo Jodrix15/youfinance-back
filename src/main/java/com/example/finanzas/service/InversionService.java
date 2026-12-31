@@ -22,6 +22,12 @@ public interface InversionService {
 
     BigDecimal getImporteTotal(UserEntity user);
 
+    /** Como {@link #getImporteTotal}, sin las cuentas que no cuentan en el patrimonio. */
+    BigDecimal getImporteEnPatrimonio(UserEntity user);
+
+    /** Como {@link #getDistribucionPorCategoria}, sin las cuentas que no cuentan en el patrimonio. */
+    List<DistribucionCategoriaResponse> getDistribucionEnPatrimonio(UserEntity user);
+
     BigDecimal getCapitalAportadoTotal(UserEntity user);
 
     BigDecimal getPlusvaliaTotal(UserEntity user);

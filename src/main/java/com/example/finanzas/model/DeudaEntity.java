@@ -54,6 +54,27 @@ public class DeudaEntity {
     @Column(length = 30)
     private TipoDeudaEnum tipo;
 
+    /** No sale en la sección Cuentas, pero sigue contando en los totales. */
+    @Column(nullable = false)
+    private boolean oculta;
+
+    /** Sale en la sección Cuentas, pero no cuenta en el patrimonio. */
+    @Column(nullable = false)
+    private boolean excluida;
+
+    /** Grupo creado por el usuario. Null = el grupo de su tipo. */
+    @ManyToOne
+    @JoinColumn(name = "grupo_id")
+    private GrupoCuentaEntity grupo;
+
+    /** Desde qué día se sabe cuánto quedaba pendiente. */
+    @Column(name = "historial_desde", nullable = false)
+    private LocalDate historialDesde = LocalDate.now();
+
+    /** True si la deuda ya existía antes de guardar el historial: lo anterior no se sabe. */
+    @Column(name = "historial_incompleto", nullable = false)
+    private boolean historialIncompleto;
+
     // Valores derivados: se calculan a partir de importe/interes/cantidadPagada, no se persisten
     // para evitar quedar desincronizados (mismo patron que InversionEntity.getPlusvalia).
 

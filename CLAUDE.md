@@ -35,6 +35,14 @@ Compila antes de dar un cambio por hecho.
 - Meter o sacar dinero es una transferencia con una cuenta corriente.
 - Solo admiten ingresos y transferencias, no gastos nuevos. Sus categorías de ingreso son de la familia Inversión.
 
+## Patrimonio pasado (sección Cuentas)
+- Lo calcula `PatrimonioServiceImpl`. Un valor que no se sabe es null, nunca 0.
+- Dinero en cuentas: el saldo de hoy menos lo que se movió después. No se guarda.
+- Posiciones: `inversion_valor`, por cuenta. Todo lo que cambie el valor de una posición llama a `HistorialInversiones.registrarHoy`; si el movimiento tiene fecha pasada, también a `desplazar`.
+- Deudas: `deuda_cambio` guarda cada pago con su fecha y cada corrección a mano.
+- `patrimonio_snapshot` solo se usa para los días anteriores a ese historial (V15).
+- Una cuenta oculta sigue sumando; una excluida, no, tampoco en el dashboard. Una cerrada está a 0 y no admite movimientos ni posiciones.
+
 ## Seguridad
 - El registro pide un código de invitación (`AUTH_REGISTER_INVITATION_CODE`); sin código configurado está cerrado. Si se registra alguien ajeno a la familia, Jordi pasa a ser responsable de sus datos (RGPD).
 - El JWT viaja en una cookie httpOnly, con protección CSRF y límite de intentos en el login.

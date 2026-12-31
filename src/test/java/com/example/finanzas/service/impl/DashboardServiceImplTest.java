@@ -156,7 +156,7 @@ class DashboardServiceImplTest {
         DeudaEntity saldada = deuda("1000", "1000");
 
         when(cuentaService.getImporteTotal(user)).thenReturn(new BigDecimal("500"));
-        when(inversionService.getImporteTotal(user)).thenReturn(new BigDecimal("300"));
+        when(inversionService.getImporteEnPatrimonio(user)).thenReturn(new BigDecimal("300"));
         when(deudaService.getPendienteTotal(user)).thenReturn(new BigDecimal("1000"));
         when(deudaService.getAllDeudas(user)).thenReturn(List.of(viva, saldada));
         when(gastoRecurrenteService.getAllGastosRecurrentes(user)).thenReturn(List.of(g));

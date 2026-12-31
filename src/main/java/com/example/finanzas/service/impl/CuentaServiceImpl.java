@@ -20,10 +20,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -35,6 +37,7 @@ public class CuentaServiceImpl implements CuentaService {
     private final TransaccionRepository transaccionRepository;
     private final CategoriaRepository categoriaRepository;
     private final InversionRepository inversionRepository;
+    private final HistorialInversiones historialInversiones;
 
     // ── Lectura ──────────────────────────────────────────────────────────────
 
@@ -57,6 +60,7 @@ public class CuentaServiceImpl implements CuentaService {
 
     public BigDecimal getImporteTotal(UserEntity user) {
         return getAllCuentas(user).stream()
+                .filter(c -> !c.isExcluida())
                 .map(CuentaEntity::getSaldo)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
@@ -161,6 +165,51 @@ public class CuentaServiceImpl implements CuentaService {
         repository.delete(cuenta);
     }
 
+    @Override
+    @Transactional
+    public CuentaEntity cerrar(Long id, Long destinoId, UserEntity user) {
+        CuentaEntity cuenta = getCuenta(id, user);
+        if (cuenta.getCerradaEl() != null) {
+            throw new IllegalStateException("La cuenta ya está cerrada");
+        }
+        if (inversionRepository.existsByCuentaId(id)) {
+            throw new IllegalStateException("Esta cuenta tiene posiciones: véndelas o muévelas a otra cuenta antes de cerrarla.");
+        }
+        BigDecimal saldo = cuenta.getSaldo();
+        if (saldo.signum() != 0) {
+            if (destinoId == null) {
+                throw new IllegalArgumentException("Elige a qué cuenta pasa el saldo antes de cerrarla");
+            }
+            // Con saldo negativo, el dinero va al revés: la otra cuenta lo cubre.
+            boolean sobra = saldo.signum() > 0;
+            addTransaccionToCuenta(sobra ? id : destinoId, new TransaccionDTO(TipoMovimientoEnum.TRANSFERENCIA,
+                    null, sobra ? destinoId : id, saldo.abs(), "Cierre de " + cuenta.getNombreCuenta(),
+                    LocalDate.now()), user);
+        }
+        cuenta.setCerradaEl(LocalDate.now());
+        CuentaEntity guardada = repository.save(cuenta);
+        guardada.hidratarSaldo(transaccionRepository.sumaDeCuenta(id));
+        return guardada;
+    }
+
+    @Override
+    public CuentaEntity reabrir(Long id, UserEntity user) {
+        CuentaEntity cuenta = getCuenta(id, user);
+        cuenta.setCerradaEl(null);
+        BigDecimal saldo = cuenta.getSaldo();
+        CuentaEntity guardada = repository.save(cuenta);
+        guardada.hidratarSaldo(saldo.subtract(guardada.getSaldoInicial()));
+        return guardada;
+    }
+
+    /** Una cuenta cerrada se queda a 0: tocar sus movimientos la descuadraría. */
+    private static void exigirAbierta(CuentaEntity cuenta) {
+        if (cuenta != null && cuenta.getCerradaEl() != null) {
+            throw new IllegalStateException("La cuenta " + cuenta.getNombreCuenta()
+                    + " está cerrada. Reábrela para cambiar sus movimientos.");
+        }
+    }
+
     // ── Transacciones ────────────────────────────────────────────────────────
 
     /** En una cuenta de inversión el dinero sale con aportaciones a posiciones o transferencias. */
@@ -177,6 +226,7 @@ public class CuentaServiceImpl implements CuentaService {
     @Transactional
     public TransaccionEntity addTransaccionToCuenta(Long cuentaId, TransaccionDTO transaccionDTO, UserEntity user) {
         CuentaEntity cuenta = cargarCuenta(cuentaId, user);
+        exigirAbierta(cuenta);
         validarDTO(transaccionDTO, cuentaId);
         if (cuenta.esDeInversion() && transaccionDTO.tipoMovimiento() == TipoMovimientoEnum.GASTO) {
             throw new IllegalArgumentException(SIN_GASTOS_EN_INVERSION);
@@ -204,6 +254,9 @@ public class CuentaServiceImpl implements CuentaService {
         CuentaEntity cuenta = cambiaDeCuenta
                 ? cargarCuenta(transaccionDTO.cuentaId(), user)
                 : transaccion.getCuenta();
+        exigirAbierta(cuenta);
+        exigirAbierta(transaccion.getCuenta());
+        exigirAbierta(transaccion.getCuentaContrapartida());
         validarDTO(transaccionDTO, cuenta.getId());
         if (cambiaDeCuenta && transaccion.getTipoMovimiento() == TipoMovimientoEnum.INVERSION) {
             throw new IllegalArgumentException(INVERSION_NO_CAMBIA_DE_CUENTA);
@@ -238,7 +291,16 @@ public class CuentaServiceImpl implements CuentaService {
         // La categoría se comprueba con la cuenta nueva antes de tocar nada.
         validarCategoria(cuenta, transaccionDTO.tipoMovimiento(), resolverCategoria(transaccionDTO.categoriaId(), user));
         transaccion.setCuenta(cuenta);
+        LocalDate fechaAnterior = transaccion.getFechaTransaccion();
         aplicarDTO(transaccion, transaccionDTO, user);
+        if (transaccion.getTipoMovimiento() == TipoMovimientoEnum.INVERSION
+                && !Objects.equals(fechaAnterior, transaccion.getFechaTransaccion())) {
+            // El dinero pasó del efectivo a la posición (o al revés) otro día: el valor
+            // de las posiciones se mueve con él para no contarlo dos veces.
+            BigDecimal enPosiciones = transaccion.getImporte().negate();
+            historialInversiones.desplazar(user, cuenta, transaccion.getFechaTransaccion(), enPosiciones);
+            historialInversiones.desplazar(user, cuenta, fechaAnterior, enPosiciones.negate());
+        }
         return transaccionRepository.save(transaccion);
     }
 
@@ -308,6 +370,7 @@ public class CuentaServiceImpl implements CuentaService {
      */
     private TransaccionEntity crearTransferencia(CuentaEntity origen, TransaccionDTO dto, UserEntity user) {
         CuentaEntity destino = cargarCuenta(dto.cuentaDestinoId(), user);
+        exigirAbierta(destino);
         String grupo = UUID.randomUUID().toString();
         BigDecimal magnitud = dto.importe().abs();
 
@@ -347,6 +410,7 @@ public class CuentaServiceImpl implements CuentaService {
                         "La transferencia no tiene apunte de contrapartida; elimínala y vuelve a crearla."));
 
         CuentaEntity otraCuenta = cargarCuenta(dto.cuentaDestinoId(), user);
+        exigirAbierta(otraCuenta);
         BigDecimal magnitud = dto.importe().abs();
         boolean apunteEsSalida = apunte.getImporte().signum() < 0;
 
@@ -366,6 +430,8 @@ public class CuentaServiceImpl implements CuentaService {
 
     /** Borra la transacción y, si es una transferencia, también su contrapartida. */
     private void borrarApuntes(TransaccionEntity transaccion) {
+        exigirAbierta(transaccion.getCuenta());
+        exigirAbierta(transaccion.getCuentaContrapartida());
         if (transaccion.esTransferencia() && transaccion.getTransferenciaId() != null) {
             transaccionRepository.deleteAll(
                     transaccionRepository.findByTransferenciaId(transaccion.getTransferenciaId()));

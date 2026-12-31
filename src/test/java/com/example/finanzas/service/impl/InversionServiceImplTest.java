@@ -49,6 +49,7 @@ class InversionServiceImplTest {
     @Mock private CategoriaRepository categoriaRepository;
     @Mock private TransaccionRepository transaccionRepository;
     @Mock private CuentaService cuentaService;
+    @Mock private HistorialInversiones historial;
     @InjectMocks private InversionServiceImpl service;
 
     private final UserEntity user = UserEntity.builder().id(UUID.randomUUID()).build();

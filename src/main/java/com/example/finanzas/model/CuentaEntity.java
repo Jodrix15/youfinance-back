@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -62,6 +63,23 @@ public class CuentaEntity {
 
     @OneToMany(mappedBy = "cuenta")
     private List<TransaccionEntity> transacciones = new ArrayList<>();
+
+    /** No sale en la sección Cuentas, pero sigue contando en los totales. */
+    @Column(nullable = false)
+    private boolean oculta;
+
+    /** Sale en la sección Cuentas, pero no cuenta en el patrimonio. */
+    @Column(nullable = false)
+    private boolean excluida;
+
+    /** Grupo creado por el usuario. Null = el grupo de su tipo. */
+    @ManyToOne
+    @JoinColumn(name = "grupo_id")
+    private GrupoCuentaEntity grupo;
+
+    /** Día en que se cerró. Una cuenta cerrada tiene saldo 0 y no admite movimientos. */
+    @Column(name = "cerrada_el")
+    private LocalDate cerradaEl;
 
     /**
      * Saldo actual = saldoInicial + suma de las transacciones de la cuenta.

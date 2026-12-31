@@ -64,7 +64,7 @@ public class DashboardController {
 
     @GetMapping("/capital-inversion")
     public ResponseEntity<BigDecimal> getCapitalInversiones(@AuthenticationPrincipal UserEntity user) {
-        return ResponseEntity.ok(inversionService.getImporteTotal(user));
+        return ResponseEntity.ok(inversionService.getImporteEnPatrimonio(user));
     }
 
     @GetMapping("/capital-deuda")
