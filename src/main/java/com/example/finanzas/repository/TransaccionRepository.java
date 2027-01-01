@@ -95,7 +95,7 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
     @Query("select t from TransaccionEntity t " +
             "join fetch t.cuenta left join fetch t.categoria " +
             "left join fetch t.cuentaContrapartida left join fetch t.hucha " +
-            "where t.user.id = :userId")
+            "where t.user.id = :userId order by t.id")
     List<TransaccionEntity> findAllByUserIdFetch(@Param("userId") UUID userId);
 
     /**
