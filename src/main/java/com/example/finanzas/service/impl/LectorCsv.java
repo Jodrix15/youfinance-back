@@ -63,6 +63,8 @@ final class LectorCsv {
             "abono", "abonos", "haber", "ingreso", "ingresos", "deposito", "depositos",
             "credit", "paid in", "money in");
     private static final List<String> COMISION = List.of("comision", "fee");
+    /** Trade Republic da los intereses en bruto y lo retenido aquí, con su signo. */
+    private static final List<String> RETENCION = List.of("tax");
     private static final List<String> MONEDA = List.of("divisa", "moneda", "currency");
     private static final List<String> ESTADO = List.of("estado", "state", "status");
     private static final Set<String> ESTADOS_VALIDOS = Set.of(
@@ -184,8 +186,8 @@ final class LectorCsv {
 
     // ── Columnas ─────────────────────────────────────────────────────────────
 
-    private record Columnas(int fecha, int importe, int cargo, int abono, int comision, int moneda, int estado, int producto,
-                            List<Integer> descripcion) {
+    private record Columnas(int fecha, int importe, int cargo, int abono, int comision, int retencion, int moneda, int estado,
+                            int producto, List<Integer> descripcion) {
 
         static Columnas de(Fila fila) {
             List<String> nombres = fila.celdas().stream().map(LectorCsv::normalizar).toList();
@@ -198,7 +200,7 @@ final class LectorCsv {
             }
             List<Integer> descripcion = DESCRIPCION.stream().map(nombres::indexOf).filter(i -> i >= 0).toList();
             return new Columnas(fecha, importe, cargo, abono, primera(nombres, COMISION),
-                    primera(nombres, MONEDA), primera(nombres, ESTADO),
+                    primera(nombres, RETENCION), primera(nombres, MONEDA), primera(nombres, ESTADO),
                     primera(nombres, PRODUCTO), descripcion);
         }
 
@@ -224,7 +226,7 @@ final class LectorCsv {
         boolean mesPrimero = mesPrimero(datos, col.fecha());
         List<String> importes = new ArrayList<>();
         for (Fila f : datos) {
-            for (int i : new int[]{col.importe(), col.cargo(), col.abono(), col.comision()}) {
+            for (int i : new int[]{col.importe(), col.cargo(), col.abono(), col.comision(), col.retencion()}) {
                 importes.add(limpiar(f.celda(i)));
             }
         }
@@ -286,6 +288,15 @@ final class LectorCsv {
                 return null;
             }
             importe = importe.subtract(comision.abs());
+        }
+        // Negativa si la retienen y positiva si la devuelven: se suma tal cual.
+        String textoRetencion = limpiar(f.celda(col.retencion()));
+        if (importe != null && !textoRetencion.isEmpty()) {
+            BigDecimal retencion = numero(textoRetencion, decimal);
+            if (retencion == null) {
+                return null;
+            }
+            importe = importe.add(retencion);
         }
         return importe == null ? null : importe.setScale(2, RoundingMode.HALF_UP);
     }
