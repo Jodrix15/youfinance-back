@@ -23,7 +23,6 @@ import com.example.finanzas.service.CuentaService;
 import com.example.finanzas.service.HuchaService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Limit;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,8 +46,6 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class HuchaServiceImpl implements HuchaService {
-
-    private static final int ULTIMOS = 10;
 
     private final HuchaRepository repository;
     private final HuchaMovimientoRepository movimientoRepository;
@@ -168,9 +165,12 @@ public class HuchaServiceImpl implements HuchaService {
     @Transactional(readOnly = true)
     public List<MovimientoDeHuchaResponse> movimientosDeCuenta(Long cuentaId, UserEntity user) {
         cargarCuenta(cuentaId, user);
-        return movimientoRepository.ultimosDeCuenta(cuentaId, Limit.of(ULTIMOS)).stream()
+        Map<String, String> desde = movimientoRepository.salidasDeTraspasos(cuentaId).stream()
+                .collect(Collectors.toMap(HuchaMovimientoEntity::getTraspasoId, m -> m.getHucha().getNombre(), (a, b) -> a));
+        return movimientoRepository.deCuenta(cuentaId).stream()
                 .map(m -> new MovimientoDeHuchaResponse(m.getId(), m.getHucha().getId(), m.getHucha().getNombre(),
-                        m.getFecha(), m.getImporte(), m.getDescripcion(), m.getOrigen(), otraHucha(m)))
+                        m.getFecha(), m.getImporte(), m.getDescripcion(), m.getOrigen(),
+                        m.getTraspasoId() == null ? null : desde.get(m.getTraspasoId())))
                 .toList();
     }
 

@@ -1,7 +1,6 @@
 package com.example.finanzas.repository;
 
 import com.example.finanzas.model.HuchaMovimientoEntity;
-import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,6 +16,11 @@ public interface HuchaMovimientoRepository extends JpaRepository<HuchaMovimiento
 
     List<HuchaMovimientoEntity> findByTraspasoId(String traspasoId);
 
+    /** El lado que da de cada paso entre dos huchas de la cuenta. */
+    @Query("select m from HuchaMovimientoEntity m join fetch m.hucha h where h.cuenta.id = :cuentaId "
+            + "and m.traspasoId is not null and m.importe < 0")
+    List<HuchaMovimientoEntity> salidasDeTraspasos(@Param("cuentaId") Long cuentaId);
+
     @Query("select coalesce(sum(m.importe), 0) from HuchaMovimientoEntity m where m.hucha.id = :huchaId")
     BigDecimal sumaDeHucha(@Param("huchaId") Long huchaId);
 
@@ -29,10 +33,10 @@ public interface HuchaMovimientoRepository extends JpaRepository<HuchaMovimiento
             + "and m.origen <> com.example.finanzas.model.HuchaMovimientoEntity.Origen.INICIAL")
     List<HuchaMovimientoEntity> deExtracto(@Param("cuentaId") Long cuentaId);
 
-    /** Los últimos de una cuenta. Entre dos huchas, solo el lado que recibe. */
+    /** Todos los de una cuenta, primero los últimos. Entre dos huchas, solo el lado que recibe. */
     @Query("select m from HuchaMovimientoEntity m join fetch m.hucha h where h.cuenta.id = :cuentaId "
             + "and (m.traspasoId is null or m.importe > 0) order by m.fecha desc, m.id desc")
-    List<HuchaMovimientoEntity> ultimosDeCuenta(@Param("cuentaId") Long cuentaId, Limit limite);
+    List<HuchaMovimientoEntity> deCuenta(@Param("cuentaId") Long cuentaId);
 
     @Query("select coalesce(sum(m.importe), 0) from HuchaMovimientoEntity m "
             + "where m.hucha.user.id = :userId and m.enPresupuesto = true and m.fecha between :desde and :hasta")
