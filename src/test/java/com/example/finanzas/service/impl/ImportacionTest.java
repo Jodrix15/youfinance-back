@@ -117,6 +117,22 @@ class ImportacionTest extends ServiceTestBase {
     }
 
     @Test
+    void losInteresesSeApuntanSinLoRetenido() {
+        LecturaCsvResponse r = leer("""
+                "datetime","date","account_type","category","type","asset_class","name","symbol","shares","price","amount","fee","tax","currency","original_amount","original_currency","fx_rate","description","transaction_id","counterparty_name","counterparty_iban","payment_reference","mcc_code"
+                "2026-03-01T08:30:00.500Z","2026-03-01","DEFAULT","CASH","INTEREST_PAYMENT","","","","","","10.000000","","-1.90","EUR","","","","Intereses de febrero","a1","","","",""
+                "2026-03-02T08:30:00.500Z","2026-03-02","DEFAULT","CASH","TRANSFER_INSTANT_INBOUND","","","","","","50.000000","","","EUR","","","","Transferencia","a2","","","",""
+                "2026-03-03T08:30:00.500Z","2026-03-03","DEFAULT","CASH","DIVIDEND","","","","","","20.000000","-1.00","-3.80","EUR","","","","Con comisión","a3","","","",""
+                "2026-03-04T08:30:00.500Z","2026-03-04","DEFAULT","CASH","INTEREST_PAYMENT","","","","","","4.000000","","0.76","EUR","","","","Retención devuelta","a4","","","",""
+                "2026-03-05T08:30:00.500Z","2026-03-05","DEFAULT","CASH","INTEREST_PAYMENT","","","","","","4.000000","","n/d","EUR","","","","Retención ilegible","a5","","","",""
+                """);
+        assertThat(r.movimientos()).extracting(m -> m.fecha() + " " + m.importe() + " " + m.descripcion()).containsExactly(
+                "2026-03-01 8.10 Intereses de febrero", "2026-03-02 50.00 Transferencia",
+                "2026-03-03 15.20 Con comisión", "2026-03-04 4.76 Retención devuelta");
+        assertThat(r.avisos()).containsExactly("Línea 6: no se entiende el importe.");
+    }
+
+    @Test
     void elCsvQueExportaLaAppSePuedeLeer() {
         LecturaCsvResponse r = leer("\uFEFFFecha;Tipo;Categoría;Descripción;Importe;Otra cuenta\n"
                 + "2026-01-05;Gasto;Comida;Mercado;-12,30;\n");
