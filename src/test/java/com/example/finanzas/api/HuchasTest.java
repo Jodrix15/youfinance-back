@@ -105,6 +105,15 @@ class HuchasTest extends ApiTestBase {
     }
 
     @Test
+    void enLaCuentaSalenTodosLosMovimientosDeSusHuchas() throws Exception {
+        for (int i = 0; i < 12; i++) {
+            bien(asignar(null, viaje, "1"));
+        }
+        // Los 12 y lo que había al crear la hucha.
+        assertThat(get(ana, "/api/hucha/cuenta/" + cuenta + "/movimientos").<List<String>>dato("$[*].huchaNombre")).hasSize(13);
+    }
+
+    @Test
     void noSeAsignaLoQueNoHay() throws Exception {
         mal(asignar(null, viaje, "700.01"), "700,00 libres");
         mal(asignar(viaje, null, "300.01"), "solo hay 300,00");
