@@ -193,6 +193,20 @@ class PrestamosTest extends ApiTestBase {
         comprueba("930", "70", "0");
     }
 
+    /** Al quitar la devolución queda un ingreso sin categoría: cuenta igual en Ingresos que en el resto. */
+    @Test
+    void unIngresoSinCategoriaCuentaEnIngresos() throws Exception {
+        long pablo = bien(post("/api/prestamo", prestamo("Pablo", "200", cuenta))).id();
+        Respuesta cobrado = bien(post("/api/prestamo/" + pablo + "/cobro",
+                "{\"cuentaId\":%d,\"importe\":50,\"fecha\":\"2026-03-20\"}".formatted(cuenta)));
+        igual(get(ana, "/api/ingresos/resumen").dato("$.total"), "0");
+        bien(enviar(ana, HttpMethod.DELETE,
+                "/api/prestamo/" + pablo + "/cobro/" + cobrado.<Integer>dato("$.cobros[0].id"), null));
+        comprueba("850", "0", "50");
+        igual(get(ana, "/api/ingresos/resumen").dato("$.total"), "50");
+        igual(get(ana, "/api/ingresos/por-categoria").dato("$[0].total"), "50");
+    }
+
     @Test
     void alEditarloCambiaElMovimientoQueSeApuntoConEl() throws Exception {
         long pablo = bien(post("/api/prestamo", prestamo("Pablo", "200", cuenta))).id();
