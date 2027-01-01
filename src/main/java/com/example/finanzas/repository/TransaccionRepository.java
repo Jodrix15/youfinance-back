@@ -91,6 +91,12 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
             + "where t.cuenta.id = :cuentaId")
     List<TransaccionEntity> deCuenta(@Param("cuentaId") Long cuentaId);
 
+    /** Fecha, tipo, parte propia, importe, transferencia, tipo de cuenta, si está excluida y tipo de la otra cuenta. */
+    @Query("select t.fechaTransaccion, t.tipoMovimiento, t.propio, t.importe, t.transferenciaId, c.tipo, c.excluida, o.tipo " +
+            "from TransaccionEntity t join t.cuenta c left join t.cuentaContrapartida o " +
+            "where t.user.id = :userId and t.fechaTransaccion <= :hasta order by t.fechaTransaccion, t.id")
+    List<Object[]> paraTrofeos(@Param("userId") UUID userId, @Param("hasta") LocalDate hasta);
+
     /** Todas las transacciones del usuario en una sola consulta (evita el N+1). */
     @Query("select t from TransaccionEntity t " +
             "join fetch t.cuenta left join fetch t.categoria " +
