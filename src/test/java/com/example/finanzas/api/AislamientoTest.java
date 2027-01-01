@@ -29,7 +29,7 @@ class AislamientoTest extends ApiTestBase {
             "/api/inversion", "/api/inversion/cuentas", "/api/transacciones/todas", "/api/cuenta/resumen",
             "/api/inversion/resumen", "/api/deuda/resumen", "/api/ingresos/resumen", "/api/ingresos/por-categoria",
             "/api/dashboard/resumen", "/api/dashboard/gastos-categoria",
-            "/api/patrimonio", "/api/patrimonio/evolucion", "/api/hucha");
+            "/api/patrimonio", "/api/patrimonio/evolucion", "/api/hucha", "/api/prestamo");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
@@ -37,7 +37,7 @@ class AislamientoTest extends ApiTestBase {
 
     private Sesion ana;
     private Sesion luis;
-    private long cuenta, broker, gasto, ingreso, fondos, movimiento, deuda, recurrente, presupuesto, posicion, grupo, hucha, archivada, apunteHucha;
+    private long cuenta, broker, gasto, ingreso, fondos, movimiento, deuda, recurrente, presupuesto, posicion, grupo, hucha, archivada, apunteHucha, prestamo, devolucion, ingresoDeAna;
 
     private record Intento(HttpMethod metodo, String patron, String json, Object... ids) {
         String ruta() {
@@ -63,7 +63,7 @@ class AislamientoTest extends ApiTestBase {
         ingreso = crear(ana, "/api/categoria", "{\"nombre\":\"Sueldo\",\"tipo\":\"INGRESO\",\"origenIngreso\":\"ACTIVO\"}");
         fondos = crear(ana, "/api/categoria", "{\"nombre\":\"Fondos\",\"tipo\":\"INVERSION\"}");
         grupo = crear(ana, "/api/categoria/grupos", "{\"nombre\":\"Casa\",\"tipo\":\"GASTO\"}");
-        crear(ana, "/api/cuenta/" + cuenta + "/transacciones", movimientoJson("INGRESO", ingreso));
+        ingresoDeAna = crear(ana, "/api/cuenta/" + cuenta + "/transacciones", movimientoJson("INGRESO", ingreso));
         movimiento = crear(ana, "/api/cuenta/" + cuenta + "/transacciones", movimientoJson("GASTO", gasto));
         deuda = crear(ana, "/api/deuda", deudaJson());
         recurrente = crear(ana, "/api/recurrente", recurrenteJson(gasto));
@@ -76,6 +76,9 @@ class AislamientoTest extends ApiTestBase {
         archivada = r.<Integer>dato("$.huchas[1].id");
         apunteHucha = get(ana, "/api/hucha/" + hucha + "/actividad").<Integer>dato("$.apuntes[0].movimientoId");
         enviar(ana, HttpMethod.POST, "/api/hucha/" + archivada + "/archivo", null);
+        prestamo = crear(ana, "/api/prestamo", prestamoJson(cuenta));
+        devolucion = enviar(ana, HttpMethod.POST, "/api/prestamo/" + prestamo + "/cobro", cobroJson(cuenta))
+                .<Integer>dato("$.cobros[0].id");
     }
 
     @Test
@@ -125,7 +128,7 @@ class AislamientoTest extends ApiTestBase {
         }
         // Tampoco filtrando por la cuenta de otra persona.
         assertThat(get(luis, "/api/transacciones?cuentaId=" + cuenta).<Integer>dato("$.totalElementos")).isZero();
-        assertThat(get(ana, "/api/transacciones?cuentaId=" + cuenta).<Integer>dato("$.totalElementos")).isEqualTo(2);
+        assertThat(get(ana, "/api/transacciones?cuentaId=" + cuenta).<Integer>dato("$.totalElementos")).isEqualTo(4);
     }
 
     @Test
@@ -180,6 +183,10 @@ class AislamientoTest extends ApiTestBase {
         Respuesta enlace = enviar(luis, HttpMethod.PUT, "/api/recurrente/" + suRecurrente + "/pagos/2026-01",
                 "{\"transaccionId\":%d}".formatted(movimiento));
         assertThat(enlace.estado()).as(enlace.cuerpo()).isEqualTo(403);
+        prohibido("/api/prestamo", prestamoJson(cuenta));
+        long suPrestamo = crear(luis, "/api/prestamo", prestamoJson(suCuenta));
+        prohibido("/api/prestamo/" + suPrestamo + "/cobro", cobroJson(cuenta));
+        prohibido("/api/prestamo/" + suPrestamo + "/cobro", "{\"transaccionId\":%d}".formatted(ingresoDeAna));
         prohibido("/api/presupuesto", presupuestoJson(gasto));
         prohibido("/api/inversion", posicionJson(fondos, suBroker));
         prohibido("/api/deuda/" + suDeuda + "/pago", pagoJson(cuenta, suGasto));
@@ -263,6 +270,14 @@ class AislamientoTest extends ApiTestBase {
                         "{\"meses\":[{\"mes\":\"2025-01\",\"valor\":1}]}", "c-" + broker),
                 new Intento(put, "/api/patrimonio/grupos/{id}", "{\"nombre\":\"Robado\",\"deDeudas\":false}", grupo),
                 new Intento(delete, "/api/patrimonio/grupos/{id}", null, grupo),
+                new Intento(post, "/api/transacciones/{id}/prestamos",
+                        "{\"personas\":[{\"quien\":\"X\",\"importe\":1}]}", movimiento),
+                new Intento(put, "/api/prestamo/{id}", prestamoJson(cuenta), prestamo),
+                new Intento(delete, "/api/prestamo/{id}", null, prestamo),
+                new Intento(post, "/api/prestamo/{id}/cobro", cobroJson(cuenta), prestamo),
+                new Intento(delete, "/api/prestamo/{id}/cobro/{transaccionId}", null, prestamo, devolucion),
+                new Intento(post, "/api/prestamo/{id}/perdido", null, prestamo),
+                new Intento(delete, "/api/prestamo/{id}/perdido", null, prestamo),
                 new Intento(get, "/api/hucha/{id}/actividad", null, hucha),
                 new Intento(put, "/api/hucha/{id}", "{\"nombre\":\"Robada\",\"imagen\":\"viaje\",\"bajaAlGastar\":true}", hucha),
                 new Intento(delete, "/api/hucha/{id}", null, hucha),
@@ -301,6 +316,14 @@ class AislamientoTest extends ApiTestBase {
         return """
                 {"huchas":[{"cuentaId":%1$d,"nombre":"Viaje","imagen":"viaje","guardado":10,"bajaAlGastar":false,"faltaEnElSaldo":false,"todaLaCuenta":false},
                            {"cuentaId":%1$d,"nombre":"Vieja","imagen":"otra","guardado":0,"bajaAlGastar":false,"faltaEnElSaldo":false,"todaLaCuenta":false}]}""".formatted(cuenta);
+    }
+
+    private static String prestamoJson(long cuenta) {
+        return "{\"quien\":\"Pablo\",\"importe\":50,\"fecha\":\"2026-01-10\",\"cuentaId\":%d}".formatted(cuenta);
+    }
+
+    private static String cobroJson(long cuenta) {
+        return "{\"cuentaId\":%d,\"importe\":5,\"fecha\":\"2026-01-11\"}".formatted(cuenta);
     }
 
     private static String brokerJson() {

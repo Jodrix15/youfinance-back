@@ -47,6 +47,7 @@ public class CuentaServiceImpl implements CuentaService {
     private final HistorialInversiones historialInversiones;
     private final RecurrentePagoRepository recurrentePagoRepository;
     private final FondosHuchas fondosHuchas;
+    private final EnlacesPrestamos enlacesPrestamos;
 
     // ── Lectura ──────────────────────────────────────────────────────────────
 
@@ -261,12 +262,28 @@ public class CuentaServiceImpl implements CuentaService {
         transaccionRepository.insertarEnLote(apuntes);
     }
 
+    @Transactional
+    public TransaccionEntity apuntarSinCategoria(Long cuentaId, TipoMovimientoEnum tipo, BigDecimal importe,
+                                                 String descripcion, LocalDate fecha, UserEntity user) {
+        CuentaEntity cuenta = cargarCuenta(cuentaId, user);
+        exigirAbierta(cuenta);
+        if (cuenta.esDeInversion()) {
+            throw new IllegalArgumentException("El dinero prestado sale de una cuenta corriente y vuelve a una");
+        }
+        TransaccionEntity transaccion = new TransaccionEntity();
+        transaccion.setUser(user);
+        transaccion.setCuenta(cuenta);
+        aplicarDTO(transaccion, new TransaccionDTO(tipo, null, null, importe, descripcion, fecha), user);
+        return transaccionRepository.save(transaccion);
+    }
+
     /** Aplica las reglas y entrega cada apunte a {@code guardar}: al momento o todos juntos al final. */
     private TransaccionEntity addTransaccion(Long cuentaId, TransaccionDTO transaccionDTO, UserEntity user,
                                              UnaryOperator<TransaccionEntity> guardar) {
         CuentaEntity cuenta = cargarCuenta(cuentaId, user);
         exigirAbierta(cuenta);
         validarDTO(transaccionDTO, cuentaId);
+        exigirCategoria(transaccionDTO);
         if (cuenta.esDeInversion() && transaccionDTO.tipoMovimiento() == TipoMovimientoEnum.GASTO) {
             throw new IllegalArgumentException(SIN_GASTOS_EN_INVERSION);
         }
@@ -297,6 +314,11 @@ public class CuentaServiceImpl implements CuentaService {
         exigirAbierta(transaccion.getCuenta());
         exigirAbierta(transaccion.getCuentaContrapartida());
         validarDTO(transaccionDTO, cuenta.getId());
+        // Un préstamo o su devolución no llevan categoría y se pueden seguir editando sin ella.
+        if (transaccion.getCategoria() != null || transaccion.getTipoMovimiento() != transaccionDTO.tipoMovimiento()) {
+            exigirCategoria(transaccionDTO);
+        }
+        enlacesPrestamos.comprobarCambio(transaccion, transaccionDTO, cuenta);
         if (cambiaDeCuenta && transaccion.getTipoMovimiento() == TipoMovimientoEnum.INVERSION) {
             throw new IllegalArgumentException(INVERSION_NO_CAMBIA_DE_CUENTA);
         }
@@ -423,6 +445,7 @@ public class CuentaServiceImpl implements CuentaService {
         if (tipo != TipoMovimientoEnum.GASTO && tipo != TipoMovimientoEnum.INGRESO) {
             throw new IllegalArgumentException("Solo se parten los gastos y los ingresos");
         }
+        enlacesPrestamos.exigirSuelto(id);
         BigDecimal suma = partes.stream()
                 .map(PartirMovimientoDTO.Parte::importe)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -599,7 +622,11 @@ public class CuentaServiceImpl implements CuentaService {
             if (dto.cuentaDestinoId().equals(cuentaOrigenId)) {
                 throw new IllegalArgumentException("La cuenta de origen y la de destino no pueden ser la misma");
             }
-        } else if (dto.categoriaId() == null) {
+        }
+    }
+
+    private static void exigirCategoria(TransaccionDTO dto) {
+        if (dto.tipoMovimiento() != TipoMovimientoEnum.TRANSFERENCIA && dto.categoriaId() == null) {
             throw new IllegalArgumentException("La categoría es obligatoria");
         }
     }
@@ -671,6 +698,9 @@ public class CuentaServiceImpl implements CuentaService {
     }
 
     private static void validarCategoria(CuentaEntity cuenta, TipoMovimientoEnum tipo, CategoriaEntity categoria) {
+        if (categoria == null) {
+            return;
+        }
         if (categoria.getTipo() != tipo) {
             throw new IllegalArgumentException("La categoría no corresponde al tipo de movimiento");
         }
@@ -689,6 +719,9 @@ public class CuentaServiceImpl implements CuentaService {
     }
 
     private CategoriaEntity resolverCategoria(Long categoriaId, UserEntity user) {
+        if (categoriaId == null) {
+            return null;
+        }
         CategoriaEntity categoria = categoriaRepository.findById(categoriaId)
                 .orElseThrow(() -> new EntityNotFoundException("Categoria no encontrada con id " + categoriaId));
         if (!categoria.getUser().getId().equals(user.getId())) {

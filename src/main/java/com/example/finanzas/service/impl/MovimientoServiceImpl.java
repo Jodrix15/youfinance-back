@@ -8,6 +8,8 @@ import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.model.enums.TipoMovimientoEnum;
 import com.example.finanzas.model.Gastos.PagoRecurrente;
+import com.example.finanzas.model.PrestamoEntity;
+import com.example.finanzas.repository.PrestamoRepository;
 import com.example.finanzas.repository.RecurrentePagoRepository;
 import com.example.finanzas.repository.TransaccionRepository;
 import com.example.finanzas.service.MovimientoService;
@@ -21,6 +23,8 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,13 +42,15 @@ public class MovimientoServiceImpl implements MovimientoService {
 
     private final TransaccionRepository repository;
     private final RecurrentePagoRepository pagoRepository;
+    private final PrestamoRepository prestamoRepository;
 
     @Override
     public MovimientosPageResponse buscar(UserEntity user, FiltroMovimientos filtro, Pageable pageable) {
         Page<TransaccionEntity> page = repository.buscar(user.getId(), filtro, ordenEstable(pageable));
         List<Long> ids = page.getContent().stream().map(TransaccionEntity::getId).toList();
-        List<MovimientoResponse> contenido = conPago(page.getContent(),
-                ids.isEmpty() ? List.of() : pagoRepository.deMovimientos(ids));
+        List<MovimientoResponse> contenido = conEnlaces(page.getContent(),
+                ids.isEmpty() ? List.of() : pagoRepository.deMovimientos(ids),
+                ids.isEmpty() ? List.of() : prestamoRepository.deMovimientos(ids));
 
         BigDecimal ingresos = BigDecimal.ZERO;
         BigDecimal gastos = BigDecimal.ZERO;
@@ -123,15 +129,24 @@ public class MovimientoServiceImpl implements MovimientoService {
 
     @Override
     public List<MovimientoResponse> getTodas(UserEntity user) {
-        return conPago(repository.findAllByUserIdFetch(user.getId()), pagoRepository.delUsuario(user.getId()));
+        return conEnlaces(repository.findAllByUserIdFetch(user.getId()), pagoRepository.delUsuario(user.getId()),
+                prestamoRepository.delUsuario(user.getId()));
     }
 
-    /** Añade a cada movimiento el recurrente que paga, si está enlazado con alguno. */
-    private static List<MovimientoResponse> conPago(List<TransaccionEntity> movimientos, List<PagoRecurrente> pagos) {
+    /** Añade a cada movimiento el recurrente que paga, quién debe parte de él y qué préstamo devuelve. */
+    private static List<MovimientoResponse> conEnlaces(List<TransaccionEntity> movimientos, List<PagoRecurrente> pagos,
+                                                       List<PrestamoEntity> prestamos) {
         Map<Long, PagoRecurrente> porMovimiento = pagos.stream()
                 .collect(Collectors.toMap(PagoRecurrente::transaccionId, Function.identity()));
+        Map<Long, List<PrestamoEntity>> prestados = prestamos.stream()
+                .filter(p -> p.getTransaccion() != null)
+                .sorted(Comparator.comparing(PrestamoEntity::getId))
+                .collect(Collectors.groupingBy(p -> p.getTransaccion().getId()));
+        Map<Long, PrestamoEntity> devueltos = new HashMap<>();
+        prestamos.forEach(p -> p.getCobros().forEach(c -> devueltos.put(c.getTransaccion().getId(), p)));
         return movimientos.stream()
-                .map(t -> MovimientoResponse.from(t, porMovimiento.get(t.getId())))
+                .map(t -> MovimientoResponse.from(t, porMovimiento.get(t.getId()),
+                        prestados.getOrDefault(t.getId(), List.of()), devueltos.get(t.getId())))
                 .toList();
     }
 }

@@ -6,9 +6,11 @@ import com.example.finanzas.dto.movimiento.FiltroMovimientos;
 import com.example.finanzas.dto.movimiento.MovimientoResponse;
 import com.example.finanzas.dto.movimiento.MovimientosPageResponse;
 import com.example.finanzas.dto.movimiento.PartirMovimientoDTO;
+import com.example.finanzas.dto.prestamo.RepartirGastoDTO;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.service.CuentaService;
 import com.example.finanzas.service.MovimientoService;
+import com.example.finanzas.service.PrestamoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -33,6 +35,7 @@ public class TransaccionController {
 
     private final MovimientoService movimientoService;
     private final CuentaService cuentaService;
+    private final PrestamoService prestamoService;
 
     /**
      * Histórico global paginado, filtrable (tipo, cuentas, categorías,
@@ -68,6 +71,15 @@ public class TransaccionController {
                                        @Valid @RequestBody PartirMovimientoDTO dto,
                                        @AuthenticationPrincipal UserEntity user) {
         cuentaService.partirMovimiento(id, dto.partes(), user);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Apunta quién debe parte de un gasto. */
+    @PostMapping("/{id}/prestamos")
+    public ResponseEntity<Void> repartirGasto(@PathVariable Long id,
+                                              @Valid @RequestBody RepartirGastoDTO dto,
+                                              @AuthenticationPrincipal UserEntity user) {
+        prestamoService.repartirGasto(id, dto.personas(), user);
         return ResponseEntity.noContent().build();
     }
 

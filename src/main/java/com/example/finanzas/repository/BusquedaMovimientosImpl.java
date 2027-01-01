@@ -51,7 +51,7 @@ class BusquedaMovimientosImpl implements BusquedaMovimientos {
     @Override
     public List<Object[]> resumenPorTipo(UUID userId, FiltroMovimientos filtro) {
         Condiciones donde = new Condiciones(userId, filtro);
-        return filas("select t.tipoMovimiento, coalesce(sum(t.importe), 0)" + DESDE + donde
+        return filas("select t.tipoMovimiento, coalesce(sum(t.propio), 0)" + DESDE + donde
                 + " group by t.tipoMovimiento", donde.valores);
     }
 
@@ -61,7 +61,7 @@ class BusquedaMovimientosImpl implements BusquedaMovimientos {
         donde.y("t.fechaTransaccion between :diaDesde and :diaHasta", Map.of("diaDesde", desde, "diaHasta", hasta));
         return filas("select t.fechaTransaccion, count(t), sum(case when t.tipoMovimiento in ("
                 + "com.example.finanzas.model.enums.TipoMovimientoEnum.INGRESO, "
-                + "com.example.finanzas.model.enums.TipoMovimientoEnum.GASTO) then t.importe else null end)"
+                + "com.example.finanzas.model.enums.TipoMovimientoEnum.GASTO) then t.propio else null end)"
                 + DESDE + donde + " group by t.fechaTransaccion", donde.valores);
     }
 

@@ -8,8 +8,10 @@ import com.example.finanzas.dto.movimiento.PartirMovimientoDTO;
 import com.example.finanzas.model.CuentaEntity;
 import com.example.finanzas.model.TransaccionEntity;
 import com.example.finanzas.model.UserEntity;
+import com.example.finanzas.model.enums.TipoMovimientoEnum;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 public interface CuentaService {
@@ -38,6 +40,13 @@ public interface CuentaService {
     TransaccionEntity getTransaccion(Long cuentaId, Long transaccionId, UserEntity user);
 
     TransaccionEntity addTransaccionToCuenta(Long cuentaId, TransaccionDTO transaccionDTO, UserEntity user);
+
+    /**
+     * Un préstamo que sale de una cuenta corriente o que vuelve a ella. No lleva categoría: no es
+     * un gasto ni un ingreso del usuario.
+     */
+    TransaccionEntity apuntarSinCategoria(Long cuentaId, TipoMovimientoEnum tipo, BigDecimal importe,
+                                          String descripcion, LocalDate fecha, UserEntity user);
 
     /** Movimiento por crear, desde la cuenta indicada. */
     record NuevaTransaccion(Long cuentaId, TransaccionDTO datos) {

@@ -63,6 +63,14 @@ Compila antes de dar un cambio por hecho.
 - Una cuenta con huchas activas no se cierra, no se borra ni cambia de tipo.
 - `en_presupuesto` se guarda y se suma en «Este mes», pero Presupuestos todavía no lo usa.
 
+## Me deben (V23)
+- `prestamo` es dinero del usuario que tiene otra persona. Puede colgar del gasto con el que salió (varios por gasto, sin pasar de su importe) o de ninguno. `prestamo_cobro` enlaza cada devolución con su ingreso; el importe es el del movimiento.
+- El saldo y el patrimonio no cambian: el dinero ya salió. Lo que le deben no suma en el patrimonio.
+- Gastos, ingresos, presupuestos y recurrentes suman `TransaccionEntity.propio`, no `importe`: sin lo que deben otros, y 0 en una devolución. Los saldos, huchas y cuentas de inversión usan `importe`. Una consulta nueva de gastos o ingresos usa `propio`.
+- Dado por perdido, lo que faltaba vuelve a ser gasto en la fecha del movimiento.
+- Los movimientos creados desde Me deben van sin categoría (`apuntarSinCategoria`). Solo entonces se puede editar un gasto o ingreso sin ella.
+- Un movimiento enlazado no se parte, no cambia de tipo ni baja de lo que le deben (`EnlacesPrestamos`). Borrar el gasto deja el préstamo sin enlazar; borrar el ingreso deshace la devolución.
+
 ## Rendimiento, divisa, zona y sector (V20)
 - `RendimientoInversiones` lo calcula día a día: lo ganado es lo que cambia `inversion_valor`, menos lo que entra o sale (`inversion_flujo`), más dividendos e intereses, menos comisiones e impuestos. El efectivo no cuenta.
 - Todo lo que cambie el valor de una posición sin ser ganancia guarda su `inversion_flujo`: las compras y ventas, solas, con `HistorialInversiones.registrarOperacion`; altas, bajas, cambios de cuenta y correcciones de cantidad, con `apuntarEntrada` o `apuntarCambio`. Si falta, sale una ganancia falsa.

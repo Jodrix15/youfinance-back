@@ -48,7 +48,8 @@ abstract class ServiceTestBase {
     final FondosHuchas fondosHuchas = new FondosHuchas(huchaRepository, huchaMovimientoRepository, transaccionRepository);
     final CuentaServiceImpl cuentaService = new CuentaServiceImpl(
             cuentaRepository, transaccionRepository, categoriaRepository, inversionRepository, historial,
-            recurrentePagoRepository, fondosHuchas);
+            recurrentePagoRepository, fondosHuchas,
+            new EnlacesPrestamos(mock(com.example.finanzas.repository.PrestamoRepository.class)));
 
     final Map<Long, TransaccionEntity> apuntes = new LinkedHashMap<>();
     private long siguienteId = 100;
