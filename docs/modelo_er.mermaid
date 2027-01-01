@@ -11,6 +11,8 @@ erDiagram
     USERS ||--o{ PRESUPUESTO         : "define"
     USERS ||--o{ PATRIMONIO_SNAPSHOT : "acumula"
     USERS ||--o{ LOGRO_USUARIO       : "desbloquea"
+    USERS ||--o{ TROFEO_USUARIO      : "consigue"
+    USERS ||--o| RANGO_USUARIO       : "tiene"
     USERS ||--o{ FEEDBACK            : "envía"
 
     CUENTA |o--o{ CUENTA      : "vinculada (inversión)"
@@ -159,6 +161,25 @@ erDiagram
         char     user_id FK
         varchar  codigo
         datetime fecha_desbloqueo
+    }
+
+    TROFEO_USUARIO {
+        bigint   id PK
+        char     user_id FK
+        varchar  codigo
+        date     fecha
+        bit      visto
+        date     bajo_desde
+    }
+
+    RANGO_USUARIO {
+        char     user_id PK
+        int      inicial
+        date     inicial_mes
+        int      mejor
+        date     mejor_mes
+        int      visto
+        bit      primera_vez
     }
 
     FEEDBACK {

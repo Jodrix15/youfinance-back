@@ -71,6 +71,15 @@ Compila antes de dar un cambio por hecho.
 - Los movimientos creados desde Me deben van sin categoría (`apuntarSinCategoria`). Solo entonces se puede editar un gasto o ingreso sin ella.
 - Un movimiento enlazado no se parte, no cambia de tipo ni baja de lo que le deben (`EnlacesPrestamos`). Borrar el gasto deja el préstamo sin enlazar; borrar el ingreso deshace la devolución.
 
+## Trofeos (V24)
+- `CalculoTrofeos` recorre el historial mes a mes y da siempre lo mismo con los mismos datos; `DatosDeTrofeos` lo reúne. Nada va por euros, para que cueste igual con cualquier sueldo. Los textos están en el front.
+- Solo cuentan los meses terminados. La fecha es la de cuando pasó, no la de cuando se abrió la app.
+- Los vivos (`Trofeo.vivo`) tienen un mes de margen: el primero por debajo es «en riesgo» y el segundo seguido, «en pausa», que no suma puntos. Vuelven solos. El resto es para siempre, aunque se borren los datos.
+- El rango sube en cuanto hay puntos y baja como mucho un nivel por mes terminado. Nadie empieza por debajo del que tenía con los logros (`rango_usuario.inicial`).
+- El colchón es el dinero de las cuentas corrientes, con sus huchas, entre el gasto medio. Lo invertido no cuenta. Se usa `propio` para gastos e ingresos.
+- `trofeo_usuario.visto` y `rango_usuario.visto` dicen de qué se ha avisado ya. De una bajada nunca se avisa.
+- No cambies el código de un trofeo: con él se sabe que el usuario ya lo tiene. `logro_usuario` es de la versión anterior y solo se lee.
+
 ## Rendimiento, divisa, zona y sector (V20)
 - `RendimientoInversiones` lo calcula día a día: lo ganado es lo que cambia `inversion_valor`, menos lo que entra o sale (`inversion_flujo`), más dividendos e intereses, menos comisiones e impuestos. El efectivo no cuenta.
 - Todo lo que cambie el valor de una posición sin ser ganancia guarda su `inversion_flujo`: las compras y ventas, solas, con `HistorialInversiones.registrarOperacion`; altas, bajas, cambios de cuenta y correcciones de cantidad, con `apuntarEntrada` o `apuntarCambio`. Si falta, sale una ganancia falsa.
