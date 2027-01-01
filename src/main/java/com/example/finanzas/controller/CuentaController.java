@@ -8,6 +8,7 @@ import com.example.finanzas.dto.cuenta.TransaccionDTO;
 import com.example.finanzas.dto.cuenta.TransaccionResponse;
 import com.example.finanzas.model.UserEntity;
 import com.example.finanzas.service.CuentaService;
+import com.example.finanzas.service.PrestamoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -23,6 +24,7 @@ import java.util.List;
 public class CuentaController {
 
     private final CuentaService service;
+    private final PrestamoService prestamoService;
 
     @GetMapping
     public ResponseEntity<List<CuentaResponse>> getAllCuentas(@AuthenticationPrincipal UserEntity user) {
@@ -101,7 +103,9 @@ public class CuentaController {
                                                                        @Valid @RequestBody TransaccionDTO transaccionDTO,
                                                                        @AuthenticationPrincipal UserEntity user) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(TransaccionResponse.from(service.addTransaccionToCuenta(id, transaccionDTO, user)));
+                .body(TransaccionResponse.from(transaccionDTO.deben() == null || transaccionDTO.deben().isEmpty()
+                        ? service.addTransaccionToCuenta(id, transaccionDTO, user)
+                        : prestamoService.crearGastoRepartido(id, transaccionDTO, user)));
     }
 
     @PutMapping("/{id}/transacciones/{transaccionId}")

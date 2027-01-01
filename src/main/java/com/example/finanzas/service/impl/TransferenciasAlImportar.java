@@ -34,7 +34,7 @@ class TransferenciasAlImportar {
 
     /**
      * Gastos e ingresos que pueden ser en realidad media transferencia. Los que pagan un recurrente, salen
-     * de una hucha o son de una posición ya tienen un sentido que se perdería al cambiarlos.
+     * de una hucha, son de una posición o están en Me deben ya tienen un sentido que se perdería al cambiarlos.
      */
     private static final String APUNTADOS = """
             select t.id movimiento_id, t.cuenta_id, t.fecha_transaccion fecha, t.importe, t.descripcion, c.nombre categoria
@@ -42,6 +42,8 @@ class TransferenciasAlImportar {
             where cu.user_id = ? and cu.id <> ? and cu.cerrada_el is null
               and t.tipo_movimiento in ('GASTO', 'INGRESO') and t.hucha_id is null and t.inversion_id is null
               and not exists (select 1 from recurrente_pago p where p.transaccion_id = t.id)
+              and not exists (select 1 from prestamo d where d.transaccion_id = t.id)
+              and not exists (select 1 from prestamo_cobro d where d.transaccion_id = t.id)
               and t.fecha_transaccion between ? and ?""";
 
     private static final RowMapper<Candidata> CANDIDATA = (r, n) -> new Candidata(

@@ -102,7 +102,7 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
      * Totales por mes y tipo de un año (flujo de caja del dashboard).
      * Excluye transferencias: mover dinero entre cuentas propias no es flujo.
      */
-    @Query("select month(t.fechaTransaccion), t.tipoMovimiento, coalesce(sum(t.importe), 0) " +
+    @Query("select month(t.fechaTransaccion), t.tipoMovimiento, coalesce(sum(t.propio), 0) " +
             "from TransaccionEntity t " +
             "where t.user.id = :userId and year(t.fechaTransaccion) = :anio " +
             "and t.tipoMovimiento <> com.example.finanzas.model.enums.TipoMovimientoEnum.TRANSFERENCIA " +
@@ -114,13 +114,13 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
      * Año y mes son opcionales: a null no filtran, así que sirven para el total
      * histórico y para un periodo concreto.
      */
-    @Query("select coalesce(c.nombreCategoria, 'Otros'), c.color, coalesce(sum(abs(t.importe)), 0) " +
+    @Query("select coalesce(c.nombreCategoria, 'Otros'), c.color, coalesce(sum(abs(t.propio)), 0) " +
             "from TransaccionEntity t left join t.categoria c " +
-            "where t.user.id = :userId and t.tipoMovimiento = com.example.finanzas.model.enums.TipoMovimientoEnum.GASTO " +
+            "where t.user.id = :userId and t.tipoMovimiento = com.example.finanzas.model.enums.TipoMovimientoEnum.GASTO and t.propio <> 0 " +
             "and (:anio is null or year(t.fechaTransaccion) = :anio) " +
             "and (:mes is null or month(t.fechaTransaccion) = :mes) " +
             "group by c.nombreCategoria, c.color " +
-            "order by sum(abs(t.importe)) desc")
+            "order by sum(abs(t.propio)) desc")
     List<Object[]> gastosPorCategoria(@Param("userId") UUID userId,
                                       @Param("anio") Integer anio,
                                       @Param("mes") Integer mes);
@@ -130,10 +130,10 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
      * Los ingresos se guardan con importe positivo. Filtra opcionalmente por año/mes.
      * La familia puede venir null en categorías de ingreso aún sin clasificar.
      */
-    @Query("select c.origenIngreso, coalesce(sum(t.importe), 0) " +
-            "from TransaccionEntity t join t.categoria c " +
+    @Query("select c.origenIngreso, coalesce(sum(t.propio), 0) " +
+            "from TransaccionEntity t left join t.categoria c " +
             "where t.user.id = :userId " +
-            "and t.tipoMovimiento = com.example.finanzas.model.enums.TipoMovimientoEnum.INGRESO " +
+            "and t.tipoMovimiento = com.example.finanzas.model.enums.TipoMovimientoEnum.INGRESO and t.propio <> 0 " +
             "and (:anio is null or year(t.fechaTransaccion) = :anio) " +
             "and (:mes is null or month(t.fechaTransaccion) = :mes) " +
             "group by c.origenIngreso")
@@ -147,23 +147,23 @@ public interface TransaccionRepository extends JpaRepository<TransaccionEntity, 
      * huecos se rellenan a cero en el servicio. La familia puede ser null:
      * categorías todavía sin clasificar.
      */
-    @Query("select year(t.fechaTransaccion), month(t.fechaTransaccion), c.origenIngreso, coalesce(sum(t.importe), 0) " +
-            "from TransaccionEntity t join t.categoria c " +
+    @Query("select year(t.fechaTransaccion), month(t.fechaTransaccion), c.origenIngreso, coalesce(sum(t.propio), 0) " +
+            "from TransaccionEntity t left join t.categoria c " +
             "where t.user.id = :userId " +
-            "and t.tipoMovimiento = com.example.finanzas.model.enums.TipoMovimientoEnum.INGRESO " +
+            "and t.tipoMovimiento = com.example.finanzas.model.enums.TipoMovimientoEnum.INGRESO and t.propio <> 0 " +
             "group by year(t.fechaTransaccion), month(t.fechaTransaccion), c.origenIngreso " +
             "order by year(t.fechaTransaccion), month(t.fechaTransaccion)")
     List<Object[]> ingresosPorMesYFamilia(@Param("userId") UUID userId);
 
     /** Total de ingresos por categoría (nombre + familia + color), de mayor a menor. */
-    @Query("select c.nombreCategoria, c.origenIngreso, c.color, coalesce(sum(t.importe), 0) " +
-            "from TransaccionEntity t join t.categoria c " +
+    @Query("select coalesce(c.nombreCategoria, 'Otros'), c.origenIngreso, c.color, coalesce(sum(t.propio), 0) " +
+            "from TransaccionEntity t left join t.categoria c " +
             "where t.user.id = :userId " +
-            "and t.tipoMovimiento = com.example.finanzas.model.enums.TipoMovimientoEnum.INGRESO " +
+            "and t.tipoMovimiento = com.example.finanzas.model.enums.TipoMovimientoEnum.INGRESO and t.propio <> 0 " +
             "and (:anio is null or year(t.fechaTransaccion) = :anio) " +
             "and (:mes is null or month(t.fechaTransaccion) = :mes) " +
             "group by c.nombreCategoria, c.origenIngreso, c.color " +
-            "order by sum(t.importe) desc")
+            "order by sum(t.propio) desc")
     List<Object[]> ingresosPorCategoria(@Param("userId") UUID userId,
                                         @Param("anio") Integer anio,
                                         @Param("mes") Integer mes);

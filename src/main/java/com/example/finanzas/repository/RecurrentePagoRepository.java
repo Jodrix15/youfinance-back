@@ -16,7 +16,7 @@ import java.util.UUID;
 public interface RecurrentePagoRepository extends JpaRepository<RecurrentePagoEntity, Long> {
 
     String PAGO = "select new com.example.finanzas.model.Gastos.PagoRecurrente("
-            + "g.id, g.nombre, p.mes, t.id, t.fechaTransaccion, t.importe, c.id, c.nombreCuenta, t.descripcion, p.parte) "
+            + "g.id, g.nombre, p.mes, t.id, t.fechaTransaccion, t.propio, c.id, c.nombreCuenta, t.descripcion, p.parte) "
             + "from RecurrentePagoEntity p join p.gastoRecurrente g join p.transaccion t join t.cuenta c ";
 
     @Query(PAGO + "where g.user.id = :userId")

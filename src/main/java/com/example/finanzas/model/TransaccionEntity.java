@@ -4,6 +4,8 @@ import com.example.finanzas.model.enums.TipoMovimientoEnum;
 import jakarta.persistence.*;
 import lombok.*;
 
+import org.hibernate.annotations.Formula;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -69,6 +71,19 @@ public class TransaccionEntity {
     @ManyToOne
     @JoinColumn(name = "hucha_id")
     private HuchaEntity hucha;
+
+    /**
+     * La parte que es gasto o ingreso del usuario, con signo: sin lo que otros le deben de este
+     * gasto, y 0 si el ingreso es dinero que le devuelven. Lo dado por perdido vuelve a ser suyo.
+     * Es lo que se suma en gastos, ingresos y presupuestos; los saldos usan {@link #importe}.
+     */
+    @Formula("""
+            (case when exists (select 1 from prestamo_cobro pc where pc.transaccion_id = id) then 0
+            else importe + coalesce((select sum(case when p.perdido_el is null then p.importe else
+              coalesce((select sum(tc.importe) from prestamo_cobro pd join transaccion tc on tc.id = pd.transaccion_id
+                where pd.prestamo_id = p.id), 0) end)
+              from prestamo p where p.transaccion_id = id), 0) end)""")
+    private BigDecimal propio;
 
     // El importe ya se guarda con signo (gasto/inversión en negativo), así que
     // aquí solo se devuelve tal cual. Se mantiene el método por compatibilidad

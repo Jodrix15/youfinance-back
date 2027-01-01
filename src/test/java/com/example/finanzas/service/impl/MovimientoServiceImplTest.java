@@ -35,7 +35,8 @@ class MovimientoServiceImplTest {
 
     private final TransaccionRepository repository = mock(TransaccionRepository.class);
     private final MovimientoServiceImpl service = new MovimientoServiceImpl(
-            repository, mock(RecurrentePagoRepository.class));
+            repository, mock(RecurrentePagoRepository.class),
+            mock(com.example.finanzas.repository.PrestamoRepository.class));
     private final UserEntity user = new UserEntity();
 
     @Test
